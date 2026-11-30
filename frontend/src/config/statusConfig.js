@@ -43,6 +43,22 @@ export const STATUS_CONFIG = {
   "out of scope": { label: "Out of Scope", tone: "muted" },
   disabled: { label: "Disabled", tone: "muted" },
   superseded: { label: "Superseded", tone: "muted" },
+
+  // Prompt Management (S2-57). Prompt version lifecycle: Draft (above) → Published → Retired.
+  published: { label: "Published", tone: "success" },
+  retired: { label: "Retired", tone: "muted" },
+
+  // Prompt applicability.
+  standard: { label: "Standard", tone: "neutral" },
+  "project-restricted": { label: "Project-restricted", tone: "purple" },
+
+  // Compatible default prompt version (VersionChip marker).
+  default: { label: "Default", tone: "info" },
+
+  // Project prompt assignment.
+  pinned: { label: "Pinned", tone: "success" },
+  "missing eligible prompt": { label: "Missing eligible prompt", tone: "danger" }, // execution blocked
+  "retired – action needed": { label: "Retired – action needed", tone: "warning" },
 };
 
 // Unknown statuses fall back to neutral grey and show the text as given.
