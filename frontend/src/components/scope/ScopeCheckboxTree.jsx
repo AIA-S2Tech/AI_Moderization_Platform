@@ -10,7 +10,7 @@
 //   value      : selected item (deliverable) ids
 //   onChange   : (ids) => void – new selection, in the order of `groups`
 //   isReadOnly : show the selection without allowing changes (scope history views)
-//   ...rest    : props for the outer box
+//   ...rest    : props for the outer box (color sets the label colour, default text.primary)
 //
 // Example:
 //   const groups = getDeliverablesByCapability().map((w) => ({
@@ -61,7 +61,8 @@ const ScopeCheckboxTree = ({ groups = [], value = [], onChange, isReadOnly = fal
   };
 
   return (
-    <Flex direction="column" gap={4} {...rest}>
+    // Labels inherit this colour, so a parent can grey them out (e.g. color="text.muted").
+    <Flex direction="column" gap={4} color="text.primary" {...rest}>
       {groups.map((group) => {
         const count = group.items.filter((i) => selected.has(i.id)).length;
         const allChecked = group.items.length > 0 && count === group.items.length;
@@ -79,7 +80,7 @@ const ScopeCheckboxTree = ({ groups = [], value = [], onChange, isReadOnly = fal
               onChange={() => toggleGroup(group, !allChecked)}
               aria-controls={childrenId}
             >
-              <Text as="span" fontSize="sm" fontWeight="semibold" color="text.primary">
+              <Text as="span" fontSize="sm" fontWeight="semibold">
                 {group.label}
               </Text>
               <Text as="span" textStyle="caption" ml={2} aria-hidden="true">
@@ -110,7 +111,7 @@ const ScopeCheckboxTree = ({ groups = [], value = [], onChange, isReadOnly = fal
                     isReadOnly={isReadOnly}
                     onChange={() => toggleItem(item.id)}
                   >
-                    <Text as="span" fontSize="sm" color="text.primary">
+                    <Text as="span" fontSize="sm">
                       {item.label}
                     </Text>
                   </Checkbox>
