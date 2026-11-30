@@ -26,6 +26,9 @@ export const ROUTES = {
 
   // Top-nav sections not in Sprint 1 scope (placeholder pages only)
   PROJECTS: "/projects",
+  // Create project wizard (S2-07): 1 Project details › 2 Configure scope › 3 Review & activate
+  PROJECT_NEW: "/projects/new",
+  PROJECT_NEW_SCOPE: "/projects/new/scope",
   REPORTS: "/reports",
   ADMIN_USERS: "/admin/users",
   ADMIN_SETTINGS: "/admin/settings",
@@ -82,6 +85,8 @@ export const PRIVATE_PAGES = [
   })),
 
   { path: ROUTES.PROJECTS, title: "Projects", breadcrumb: "Projects", parent: ROUTES.DASHBOARD },
+  { path: ROUTES.PROJECT_NEW, title: "Create project", breadcrumb: "Create project", parent: ROUTES.PROJECTS },
+  { path: ROUTES.PROJECT_NEW_SCOPE, title: "Configure scope", breadcrumb: "Configure scope", parent: ROUTES.PROJECT_NEW },
   { path: ROUTES.REPORTS, title: "Reports", breadcrumb: "Reports", parent: ROUTES.DASHBOARD },
   ...ADMIN_ROUTES.map((a) => ({
     path: a.path,

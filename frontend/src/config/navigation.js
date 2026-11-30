@@ -6,7 +6,8 @@ export const APP_TITLE = "AI Modernization Accelerator";
 
 export const TOP_NAV_ITEMS = [
   { key: "home", type: "link", label: "Home", icon: FiHome, path: ROUTES.DASHBOARD },
-  { key: "projects", type: "link", label: "Projects", icon: FiFolder, path: ROUTES.PROJECTS },
+  // matchPrefix: stays active on /projects/new (Create project) too.
+  { key: "projects", type: "link", label: "Projects", icon: FiFolder, path: ROUTES.PROJECTS, matchPrefix: true },
   {
     key: "workspaces",
     type: "dropdown",
