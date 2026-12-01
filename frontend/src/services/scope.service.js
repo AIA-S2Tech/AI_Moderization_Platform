@@ -58,6 +58,23 @@ export const updateProject = async (changes) => {
   return respond(clone(project));
 };
 
+// ── Create project (setup wizard, S2-07) ───────────────────────────────
+// The project being created. Kept until it is activated (S2-12), so going back a
+// step keeps what was entered. Real API: POST / PUT /api/projects (S2-30).
+let setupDraft = null;
+
+/** The project being created, or null when nothing has been saved yet. */
+export const getProjectSetupDraft = async () => respond(setupDraft && clone(setupDraft));
+
+/**
+ * Save the new project as a Draft (Save draft / Configure scope on step 1, and the
+ * selected deliverables on step 2). Merges `changes` into what was saved before.
+ */
+export const saveProjectSetupDraft = async (changes) => {
+  setupDraft = { id: "new-project", deliverableIds: [], ...setupDraft, ...changes, status: "Draft" };
+  return respond(clone(setupDraft));
+};
+
 /** People with the LEAD role – Project lead picker. */
 export const getProjectLeads = async () => respond(clone(projectLeadsMock));
 
