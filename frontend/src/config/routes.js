@@ -32,6 +32,8 @@ export const ROUTES = {
   REPORTS: "/reports",
   ADMIN_USERS: "/admin/users",
   ADMIN_SETTINGS: "/admin/settings",
+  // Project Settings › Scope – change mode of the scope screen (S2-09)
+  PROJECT_SCOPE: "/admin/settings/scope",
   PROFILE: "/profile",
 
   // TopNav actions (T-40)
@@ -94,6 +96,7 @@ export const PRIVATE_PAGES = [
     breadcrumb: a.label,
     parent: ROUTES.DASHBOARD,
   })),
+  { path: ROUTES.PROJECT_SCOPE, title: "Project Scope & Configuration", breadcrumb: "Scope", parent: ROUTES.ADMIN_SETTINGS },
   { path: ROUTES.PROFILE, title: "My Profile", breadcrumb: "Profile", parent: ROUTES.DASHBOARD },
   { path: ROUTES.SEARCH, title: "Search Results", breadcrumb: "Search", parent: ROUTES.DASHBOARD },
   { path: ROUTES.HELP, title: "Help & Support", breadcrumb: "Help", parent: ROUTES.DASHBOARD },
