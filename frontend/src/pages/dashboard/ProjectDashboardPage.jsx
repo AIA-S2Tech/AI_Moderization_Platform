@@ -4,7 +4,9 @@
 //   Project Dashboard (left) | Methodology Workspaces (centre) | Quick Access (right)
 //   Project Repositories (bottom, full width)
 // 3 columns from 1024px (theme `lg`), 1 column below.
-// Data: dashboard.service (summary) + workspace.service (the 5 capabilities).
+// Data: dashboard.service (summary) + workspace.service (the 5 capabilities)
+//       + scope.service getProjectProgress (S2-11: configured scope – in-scope
+//       progress per workspace, Project Progress card, out-of-scope rows disabled).
 
 import React, { useEffect, useState } from "react";
 import { Box, Grid, Stack } from "@chakra-ui/react";
@@ -15,19 +17,21 @@ import ProjectDashboardPanel from "../../components/dashboard/ProjectDashboardPa
 import WorkspaceCardList from "../../components/dashboard/WorkspaceCardList";
 import QuickAccessPanel from "../../components/dashboard/QuickAccessPanel";
 import RepositorySummaryPanel from "../../components/dashboard/RepositorySummaryPanel";
+import ProjectProgressCard from "../../components/dashboard/ProjectProgressCard";
 import { getDashboardSummary } from "../../services/dashboard.service";
 import { getWorkspaces } from "../../services/workspace.service";
+import { getProjectProgress } from "../../services/scope.service";
 
 const ProjectDashboardPage = () => {
-  const [data, setData] = useState(null); // { summary, workspaces }
+  const [data, setData] = useState(null); // { summary, workspaces, progress }
   const [loadError, setLoadError] = useState(null);
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     let isCurrent = true; // ignore a response that arrives after leaving the page
     setLoadError(null);
-    Promise.all([getDashboardSummary(), getWorkspaces()])
-      .then(([summary, workspaces]) => isCurrent && setData({ summary, workspaces }))
+    Promise.all([getDashboardSummary(), getWorkspaces(), getProjectProgress()])
+      .then(([summary, workspaces, progress]) => isCurrent && setData({ summary, workspaces, progress }))
       .catch((err) => isCurrent && setLoadError(err));
     return () => {
       isCurrent = false;
@@ -73,12 +77,16 @@ const ProjectDashboardPage = () => {
           >
             <ProjectDashboardPanel
               workspaces={workspaces}
+              progress={data?.progress}
               metrics={summary.keyMetrics}
               lastUpdated={summary.lastUpdated}
               isLoading={isLoading}
             />
-            <WorkspaceCardList workspaces={workspaces} isLoading={isLoading} />
-            <QuickAccessPanel counts={summary.quickAccessCounts} />
+            <WorkspaceCardList workspaces={workspaces} progress={data?.progress} isLoading={isLoading} />
+            <Stack spacing="sectionGap">
+              <ProjectProgressCard progress={data?.progress} isLoading={isLoading} />
+              <QuickAccessPanel counts={summary.quickAccessCounts} />
+            </Stack>
           </Grid>
 
           <RepositorySummaryPanel summaries={summary.repositories} />
