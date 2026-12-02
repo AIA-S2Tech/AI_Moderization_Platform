@@ -1,3 +1,4 @@
+import { matchPath } from "react-router-dom";
 
 export const ROUTES = {
   // Public
@@ -17,6 +18,9 @@ export const ROUTES = {
   MODERNIZATION_ASSESSMENT: "/workspaces/modernization-assessment",
   TARGETED_MODERNIZATION: "/workspaces/targeted-modernization",
   AI_CODE_TRANSFORMATION: "/workspaces/ai-code-transformation",
+
+  // Prompt Management – Screen B, one prompt family (S2-61)
+  PROMPT_FAMILY: "/methodology/prompts/:familyId",
 
   // Repositories (hub + 3)
   REPOSITORIES: "/repositories",
@@ -78,6 +82,9 @@ export const PRIVATE_PAGES = [
     parent: ROUTES.DASHBOARD,
   })),
 
+  // Breadcrumb shows the prompt ID from the URL.
+  { path: ROUTES.PROMPT_FAMILY, title: "Prompt Management", breadcrumb: ":familyId", parent: ROUTES.DASHBOARD },
+
   { path: ROUTES.REPOSITORIES, title: "Project Repositories", breadcrumb: "Repositories", parent: ROUTES.DASHBOARD },
   ...REPOSITORY_ROUTES.map((r) => ({
     path: r.path,
@@ -104,7 +111,7 @@ export const PRIVATE_PAGES = [
 ];
 
 export const findPageByPath = (pathname) =>
-  PRIVATE_PAGES.find((p) => p.path === pathname) || null;
+  PRIVATE_PAGES.find((p) => matchPath(p.path, pathname)) || null;
 
 // Breadcrumb trail for a URL : walks up the `parent` chain from the
 // current page to Home. Returns [{ label, path }] from Home → current page,
@@ -115,7 +122,11 @@ export const getBreadcrumbTrail = (pathname) => {
   const trail = [];
   let page = findPageByPath(cleanPath);
   while (page && trail.length < PRIVATE_PAGES.length) {
-    trail.unshift({ label: page.breadcrumb, path: page.path });
+    // ":familyId" → the value of that URL parameter.
+    const label = page.breadcrumb.startsWith(":")
+      ? matchPath(page.path, cleanPath)?.params[page.breadcrumb.slice(1)]
+      : page.breadcrumb;
+    trail.unshift({ label, path: page.path });
     page = page.parent ? findPageByPath(page.parent) : null;
   }
   return trail;

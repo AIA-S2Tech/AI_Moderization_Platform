@@ -59,6 +59,17 @@ export const ASSIGNMENT_STATUS = {
   RETIRED: "Retired – action needed", // pinned version was retired
 };
 
+// Retire dialog choice: leave the action without a prompt until it is reassigned.
+export const RETIRE_BLOCK_ACTION = "block";
+
+// ── Publishing ─────────────────────────────────────────────────────────
+// Publish is visible only to central methodology owners. Role names come from the
+// signed-in user; "methodology_owner" is to be confirmed with the backend.
+export const PROMPT_PUBLISHER_ROLES = ["methodology_owner"];
+
+export const canPublishPrompts = (user) =>
+  (user?.roles || []).some((role) => PROMPT_PUBLISHER_ROLES.includes(role));
+
 // ── Run records (Screen 4) ─────────────────────────────────────────────
 export const RUN_KIND = {
   TEST: "Test", // a test run does not authorize production use

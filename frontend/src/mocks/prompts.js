@@ -73,6 +73,7 @@ export const promptFamiliesMock = [
 
 // ── Prompt versions (Screen 2 – editor and version history) ────────────
 // summary: one line under the version in Version history.
+// testSnapshot: the exact snapshot frozen for tests (none for v0.3 – not retested).
 // parentVersionId: the retained version this one was created from (lineage).
 export const promptVersionsMock = [
   {
@@ -86,6 +87,7 @@ export const promptVersionsMock = [
     projectIds: [],
     changeRationale: "Initial experiment baseline.",
     reviewNotes: "Experiment results reviewed.",
+    testSnapshot: { id: "PRM-LD-001-v0.1-T1", frozenAt: "2026-09-08" },
     author: "S2Tech Methodology",
     createdAt: "2026-09-01",
     approver: "Methodology Owner",
@@ -103,6 +105,7 @@ export const promptVersionsMock = [
     projectIds: [],
     changeRationale: "Cycle 2 tested baseline.",
     reviewNotes: "Cycle 2 test results reviewed.",
+    testSnapshot: { id: "PRM-LD-001-v0.2-T1", frozenAt: "2026-10-25" },
     author: "S2Tech Methodology",
     createdAt: "2026-10-20",
     approver: "Methodology Owner",
