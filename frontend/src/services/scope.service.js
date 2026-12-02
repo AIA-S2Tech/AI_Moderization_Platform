@@ -124,13 +124,19 @@ export const saveScopeDraft = async (deliverableIds) => {
 };
 
 /**
- * Dependency check (concept 2): prerequisites of the selected deliverables that are
- * not selected. Ones already complete in the project count as satisfied – an
- * existing validated artifact may satisfy a prerequisite.
+ * Dependency check (concept 2, S2-10): prerequisites of the selected deliverables that
+ * are not selected. Ones already complete in the project count as satisfied – an
+ * existing validated artifact may satisfy a prerequisite. A project still being
+ * created (isNewProject) has no artifacts yet, so nothing is satisfied that way.
+ * @param {string[]} deliverableIds
+ * @param {{ isNewProject?: boolean }} [options]
  * @returns {Promise<{ missing: object[], satisfied: object[], blocking: boolean }>}
+ *   missing / satisfied: [{ deliverableId, prerequisiteId, required }]
  */
-export const checkScopeDependencies = async (deliverableIds) => {
-  const complete = Object.keys(deliverableStatus).filter((id) => deliverableStatus[id] === "Complete");
+export const checkScopeDependencies = async (deliverableIds, { isNewProject = false } = {}) => {
+  const complete = isNewProject
+    ? []
+    : Object.keys(deliverableStatus).filter((id) => deliverableStatus[id] === "Complete");
   const unselected = findMissingPrerequisites(deliverableIds);
   const missing = findMissingPrerequisites(deliverableIds, complete);
   const satisfied = unselected.filter(

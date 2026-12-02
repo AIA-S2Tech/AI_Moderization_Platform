@@ -39,6 +39,10 @@ export const STATUS_CONFIG = {
   "not started": { label: "Not Started", tone: "neutral" },
   draft: { label: "Draft", tone: "neutral" }, // artifact, project, scope version
 
+  // Dependency check – how much a missing prerequisite matters (S2-10).
+  required: { label: "Required", tone: "danger" },
+  recommended: { label: "Recommended", tone: "warning" },
+
   // Not applicable – greyed out, never confused with Not Started (S2-02).
   "out of scope": { label: "Out of Scope", tone: "muted" },
   disabled: { label: "Disabled", tone: "muted" },
