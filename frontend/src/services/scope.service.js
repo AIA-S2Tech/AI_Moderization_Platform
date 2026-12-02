@@ -75,6 +75,43 @@ export const saveProjectSetupDraft = async (changes) => {
   return respond(clone(setupDraft));
 };
 
+/**
+ * Activate the project being created (Review & activate, S2-12): creates scope v1.0
+ * as the Active scope, makes the project Active and clears the setup draft.
+ * Rejects when nothing is selected or a required prerequisite is missing.
+ * Real API: POST /api/projects/{id}/activate (S2-30 / S2-33).
+ * @returns {Promise<object>} the activated project
+ */
+export const activateProjectSetup = async () => {
+  const ids = setupDraft?.deliverableIds || [];
+  if (!ids.length) throw new Error("Select at least one deliverable before activating.");
+  if (findMissingPrerequisites(ids).some((m) => m.required)) {
+    throw new Error("Add the required inputs before activating.");
+  }
+
+  const { client, name, system, methodologyVersion, leadId } = setupDraft;
+  project = { id: project.id + 1, client, name, system, methodologyVersion, leadId, status: "Active" };
+  const lead = projectLeadsMock.find((l) => l.id === leadId)?.name || null;
+  scopeVersions = [
+    {
+      id: "scope-v1.0",
+      version: "v1.0",
+      title: "Initial baseline",
+      status: "Active",
+      summary: "",
+      deliverableIds: [...ids],
+      reason: "Initial project scope",
+      effectiveDate: new Date().toISOString().slice(0, 10),
+      requestedBy: "Project Lead",
+      authorizedBy: lead,
+    },
+  ];
+  // A new project has no work yet – every in-scope deliverable starts Not Started.
+  Object.keys(deliverableStatus).forEach((id) => delete deliverableStatus[id]);
+  setupDraft = null;
+  return respond(clone(project));
+};
+
 /** People with the LEAD role – Project lead picker. */
 export const getProjectLeads = async () => respond(clone(projectLeadsMock));
 
