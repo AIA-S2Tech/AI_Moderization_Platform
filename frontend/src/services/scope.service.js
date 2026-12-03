@@ -150,6 +150,10 @@ export const checkScopeDependencies = async (deliverableIds, { isNewProject = fa
 /**
  * One workspace's deliverables: in scope with status, or out of scope (concept 4),
  * plus which approved actions the scope allows.
+ *   enabledActionIds : actions used by at least one in-scope deliverable
+ *   disabledActions  : actions ONLY out-of-scope deliverables use (S2-14) –
+ *                      [{ actionId, deliverables: [name] }]. Shared prerequisite actions
+ *                      stay enabled; actions no deliverable uses are never restricted.
  * @param {string} capability – workspace key, e.g. "modernizationAssessment"
  */
 export const getWorkspaceDeliverables = async (capability) => {
@@ -160,12 +164,20 @@ export const getWorkspaceDeliverables = async (capability) => {
     inScope: inScope.has(d.id),
     status: inScope.has(d.id) ? deliverableStatus[d.id] || "Not Started" : "Out of Scope",
   }));
+  const enabledActionIds = getActionsInScope([...inScope]);
+  const usedBy = {}; // actionId → names of the deliverables that use it
+  DELIVERABLES.forEach((d) => d.actions.forEach((a) => (usedBy[a] = [...(usedBy[a] || []), d.name])));
+  const disabledActions = Object.keys(usedBy)
+    .filter((actionId) => !enabledActionIds.has(actionId))
+    .map((actionId) => ({ actionId, deliverables: usedBy[actionId] }));
   return respond({
     capability,
+    scopeVersion: activeVersion()?.version || null,
     inScopeCount: deliverables.filter((d) => d.inScope).length,
     total: deliverables.length,
     deliverables,
-    enabledActionIds: [...getActionsInScope([...inScope])],
+    enabledActionIds: [...enabledActionIds],
+    disabledActions,
   });
 };
 
