@@ -7,6 +7,8 @@
 //   isLoading       : skeleton rows
 //   title           : section title (default "Recent Artifacts")
 //   onArtifactClick : optional (artifact) => void – makes the names (and rows) clickable
+//   emptyTitle      : empty-state title (default "No artifacts yet")
+//   emptyMessage    : empty-state text (default "Start by running an approved action.")
 //   ...rest         : props for the outer box
 //
 // Example:
@@ -25,6 +27,8 @@ const RecentArtifactsTable = ({
   isLoading = false,
   title = "Recent Artifacts",
   onArtifactClick,
+  emptyTitle = "No artifacts yet",
+  emptyMessage = "Start by running an approved action.",
   ...rest
 }) => {
   const columns = [
@@ -58,7 +62,7 @@ const RecentArtifactsTable = ({
         onRowClick={onArtifactClick}
         ariaLabel={title}
         emptyState={
-          <EmptyState icon={FiFileText} title="No artifacts yet" message="Start by running an approved action." />
+          <EmptyState icon={FiFileText} title={emptyTitle} message={emptyMessage} />
         }
       />
     </Box>

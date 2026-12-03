@@ -208,6 +208,7 @@ export const WORKSPACE_CONFIG = {
 //   placeholder : EmptyState until the workspace APIs arrive (T-20)
 export const WORKSPACE_TABS = [
   { id: "overview", label: "Overview", type: "overview" },
+  { id: "deliverables", label: "Deliverables", type: "deliverables" }, // S2-13 – project scope
   { id: "actions", label: "Actions", type: "actions" },
   { id: "artifacts", label: "Artifacts", type: "repository", repository: "artifacts" },
   { id: "evidence", label: "Evidence", type: "repository", repository: "evidence" },

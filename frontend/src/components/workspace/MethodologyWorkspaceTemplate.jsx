@@ -1,8 +1,9 @@
 // MethodologyWorkspaceTemplate (T-17).
 // The whole workspace page for one capability:
 //   PageHeader (number circle, title, subtitle)
-//   Card: WorkspaceHeader + Tabs (Overview, Actions, Artifacts, Evidence, SME Tasks, Issues)
-//     Overview   → WorkspaceOverviewTab (T-18)
+//   Card: WorkspaceHeader + Tabs (Overview, Deliverables, Actions, Artifacts, Evidence, SME Tasks, Issues)
+//     Overview     → WorkspaceOverviewTab (T-18)
+//     Deliverables → WorkspaceDeliverablesTab (S2-13): in-scope / out-of-scope deliverables
 //     Actions    → ApprovedActionsPanel (left) + RecentArtifactsTable (right) + SummaryStatsRow (bottom)
 //     Artifacts / Evidence → RepositoryPanel, compact, filtered to this capability (T-19)
 //     SME Tasks / Issues   → EmptyState placeholder (T-20)
@@ -34,6 +35,7 @@ import NewFolderModal from "../repository/NewFolderModal";
 import UploadEvidenceModal from "../repository/UploadEvidenceModal";
 import WorkspaceHeader from "./WorkspaceHeader";
 import WorkspaceOverviewTab from "./WorkspaceOverviewTab";
+import WorkspaceDeliverablesTab from "./WorkspaceDeliverablesTab";
 import ApprovedActionsPanel from "./ApprovedActionsPanel";
 import RecentArtifactsTable from "./RecentArtifactsTable";
 import SummaryStatsRow from "./SummaryStatsRow";
@@ -98,6 +100,18 @@ const MethodologyWorkspaceTemplate = ({
         return (
           <Box p="cardPadding">
             <WorkspaceOverviewTab workspaceId={workspaceId} workspace={data} isLoading={showLoading} />
+          </Box>
+        );
+
+      case "deliverables":
+        return (
+          <Box p="cardPadding">
+            <WorkspaceDeliverablesTab
+              workspaceId={workspaceId}
+              artifacts={data ? data.recentArtifacts : []}
+              isLoading={showLoading}
+              onActionComplete={reload}
+            />
           </Box>
         );
 
