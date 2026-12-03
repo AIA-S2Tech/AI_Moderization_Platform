@@ -22,6 +22,7 @@ import AiCodeTransformationPage from "../pages/workspaces/AiCodeTransformationPa
 import BusinessRuleIntelligenceWorkspacePage from "../pages/workspaces/BusinessRuleIntelligenceWorkspacePage";
 import UiKitPage from "../pages/dev/ui-kit/UiKitPage";
 import ProjectScopePage from "../pages/projects/ProjectScopePage";
+import ScopeHistoryPage from "../pages/projects/ScopeHistoryPage";
 import EvidenceRepositoryPage from "../pages/repositories/EvidenceRepositoryPage";
 import RepositoriesHubPage from "../pages/repositories/RepositoriesHubPage";
 import LegacyDiscoveryWorkspacePage from "../pages/workspaces/LegacyDiscoveryWorkspacePage";
@@ -40,6 +41,7 @@ const PAGE_COMPONENTS = {
   [ROUTES.DEV_UI_KIT]: UiKitPage, // T-07
   [ROUTES.PROJECT_NEW_SCOPE]: ProjectScopePage, // S2-09 – setup step 2
   [ROUTES.PROJECT_SCOPE]: ProjectScopePage, // S2-09 – Project Settings › Scope
+  [ROUTES.PROJECT_SCOPE_HISTORY]: ScopeHistoryPage, // S2-24
   [ROUTES.MODERNIZATION_ASSESSMENT]: ModernizationAssessmentWorkspacePage, // T-23
   [ROUTES.EVIDENCE_REPOSITORY]: EvidenceRepositoryPage, // T-61
   [ROUTES.REPOSITORIES]: RepositoriesHubPage, // T-65
