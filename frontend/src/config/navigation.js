@@ -13,11 +13,15 @@ export const TOP_NAV_ITEMS = [
     type: "dropdown",
     label: "Methodology Workspaces",
     icon: FiLayers,
-    children: WORKSPACE_ROUTES.map((w) => ({
-      key: w.key,
-      label: `${w.step}. ${w.label}`,
-      path: w.path,
-    })),
+    children: [
+      ...WORKSPACE_ROUTES.map((w) => ({
+        key: w.key,
+        label: `${w.step}. ${w.label}`,
+        path: w.path,
+      })),
+      // Prompt Management (S2-60) – Methodology / Prompt Management in the mockup.
+      { key: "promptLibrary", label: "Prompt Library", path: ROUTES.PROMPT_LIBRARY },
+    ],
   },
   {
     key: "repositories",
