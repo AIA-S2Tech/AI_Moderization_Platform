@@ -11,6 +11,8 @@
 //   status          : workspace status, e.g. "Certified" (StatusBadge)
 //   percentComplete : number 0–100 → "100%" (hidden when null)
 //   to              : route to open, e.g. "/workspaces/legacy-discovery"
+//   detail          : optional line under the description, e.g. "3 of 3 deliverables complete" (S2-11)
+//   isOutOfScope    : greyed, "Out of Scope" + "Disabled", not a link (S2-11)
 //   isLoading       : skeletons instead of the status & percentage
 //   ...rest         : props for the outer Card
 //
@@ -41,25 +43,28 @@ const WorkspaceCard = ({
   status,
   percentComplete,
   to,
+  detail,
+  isOutOfScope = false,
   isLoading = false,
   ...rest
 }) => {
   const t = TONES[tone] || TONES.navy;
 
+  // Out of scope: kept in the list (full methodology stays visible) but not a link.
+  const cardProps = isOutOfScope
+    ? { "aria-disabled": true, bg: "bg.subtle", borderColor: "border.default", boxShadow: "none" }
+    : {
+        as: RouterLink,
+        to,
+        isHoverable: true,
+        bg: t.bg,
+        borderColor: t.border,
+        _hover: { borderColor: t.hoverBorder, boxShadow: "cardHover", textDecoration: "none" },
+        _focusVisible: { boxShadow: "focus", outline: "none" },
+      };
+
   return (
-    <Card
-      as={RouterLink}
-      to={to}
-      display="block"
-      isHoverable
-      px={4}
-      py={4}
-      bg={t.bg}
-      borderColor={t.border}
-      _hover={{ borderColor: t.hoverBorder, boxShadow: "cardHover", textDecoration: "none" }}
-      _focusVisible={{ boxShadow: "focus", outline: "none" }}
-      {...rest}
-    >
+    <Card display="block" px={4} py={4} {...cardProps} {...rest}>
       <Flex align="flex-start" gap={3}>
         <Flex
           aria-hidden="true"
@@ -68,7 +73,7 @@ const WorkspaceCard = ({
           justify="center"
           boxSize="28px"
           borderRadius="full"
-          bg={t.circle}
+          bg={isOutOfScope ? "text.muted" : t.circle}
           color="text.inverse"
           fontSize="sm"
           fontWeight="bold"
@@ -86,12 +91,24 @@ const WorkspaceCard = ({
           gap={{ base: 2, sm: 3, lg: 2, xl: 3 }}
         >
           <Stack spacing={1} flex="1" minW={0}>
-            <Text as="h3" fontSize="sm" fontWeight="bold" color="text.primary" textTransform="uppercase" letterSpacing="wide">
+            <Text
+              as="h3"
+              fontSize="sm"
+              fontWeight="bold"
+              color={isOutOfScope ? "text.muted" : "text.primary"}
+              textTransform="uppercase"
+              letterSpacing="wide"
+            >
               {title}
             </Text>
             {description && (
-              <Text fontSize="sm" color="text.secondary" lineHeight="short">
+              <Text fontSize="sm" color={isOutOfScope ? "text.muted" : "text.secondary"} lineHeight="short">
                 {description}
+              </Text>
+            )}
+            {detail && !isOutOfScope && !isLoading && (
+              <Text fontSize="xs" fontWeight="semibold" color="text.primary">
+                {detail}
               </Text>
             )}
           </Stack>
@@ -108,6 +125,11 @@ const WorkspaceCard = ({
                 <Skeleton h="20px" w="72px" {...skeletonProps} borderRadius="full" />
                 <Skeleton h="16px" w="40px" {...skeletonProps} />
               </>
+            ) : isOutOfScope ? (
+              <>
+                <StatusBadge status="Out of Scope" size="sm" />
+                <StatusBadge status="Disabled" size="sm" />
+              </>
             ) : (
               <>
                 {status && <StatusBadge status={status} size="sm" />}
@@ -121,7 +143,9 @@ const WorkspaceCard = ({
           </Stack>
         </Flex>
 
-        <Icon as={FiChevronRight} alignSelf="center" boxSize="18px" color="text.secondary" aria-hidden="true" />
+        {!isOutOfScope && (
+          <Icon as={FiChevronRight} alignSelf="center" boxSize="18px" color="text.secondary" aria-hidden="true" />
+        )}
       </Flex>
     </Card>
   );

@@ -1,5 +1,5 @@
 // Quick Access panel config (T-27). QuickAccessPanel reads it, so the items are config only.
-import { FiAlertCircle, FiBarChart2, FiClipboard, FiFileText, FiFolder, FiSettings } from "react-icons/fi";
+import { FiAlertCircle, FiBarChart2, FiClipboard, FiFileText, FiFolder, FiSettings, FiSliders } from "react-icons/fi";
 import { ROUTES } from "./routes";
 
 // Quick Access panel (T-27), in mockup order.
@@ -49,5 +49,13 @@ export const QUICK_ACCESS_ITEMS = [
     title: "Project Settings",
     subtitle: "Users, permissions, integrations",
     path: ROUTES.ADMIN_SETTINGS,
+  },
+  // Project scope (S2-11): opens Screen 2 in change mode.
+  {
+    id: "scope",
+    icon: FiSliders,
+    title: "Project Settings › Scope",
+    subtitle: "Workspaces and deliverables in scope",
+    path: ROUTES.PROJECT_SCOPE,
   },
 ];

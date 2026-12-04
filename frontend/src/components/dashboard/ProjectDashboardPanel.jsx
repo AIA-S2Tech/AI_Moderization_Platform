@@ -4,6 +4,7 @@
 //
 // Props:
 //   workspaces  : workspace.service getWorkspaces() result (Capability Progress)
+//   progress    : scope.service getProjectProgress() result – scope applied to the table (S2-11)
 //   metrics     : { [metricId]: value } – dashboard.service keyMetrics
 //   lastUpdated : UTC timestamp, e.g. "2026-05-21T13:30:00" → "May 21, 2026 9:30 AM" (US Eastern)
 //   isLoading   : skeletons instead of the data
@@ -20,7 +21,7 @@ import CapabilityProgressTable from "./CapabilityProgressTable";
 import KeyMetricsGrid from "./KeyMetricsGrid";
 import { formatDateTime } from "../../utils/date";
 
-const ProjectDashboardPanel = ({ workspaces, metrics, lastUpdated, isLoading = false, ...rest }) => (
+const ProjectDashboardPanel = ({ workspaces, progress, metrics, lastUpdated, isLoading = false, ...rest }) => (
   <SectionCard
     title="Project Dashboard"
     subtitle={
@@ -34,7 +35,7 @@ const ProjectDashboardPanel = ({ workspaces, metrics, lastUpdated, isLoading = f
     bodyProps={{ pt: 0 }}
     {...rest}
   >
-    <CapabilityProgressTable workspaces={workspaces} isLoading={isLoading} />
+    <CapabilityProgressTable workspaces={workspaces} progress={progress} isLoading={isLoading} />
 
     <Text as="h3" mt={6} mb={3} fontSize="md" fontWeight="bold" color="text.primary">
       Key Metrics
