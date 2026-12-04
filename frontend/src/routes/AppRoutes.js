@@ -24,6 +24,7 @@ import UiKitPage from "../pages/dev/ui-kit/UiKitPage";
 import ProjectScopePage from "../pages/projects/ProjectScopePage";
 import ScopeHistoryPage from "../pages/projects/ScopeHistoryPage";
 import EvidenceRepositoryPage from "../pages/repositories/EvidenceRepositoryPage";
+import PromptManagementPage from "../pages/prompts/PromptManagementPage";
 import RepositoriesHubPage from "../pages/repositories/RepositoriesHubPage";
 import LegacyDiscoveryWorkspacePage from "../pages/workspaces/LegacyDiscoveryWorkspacePage";
 import CreateProjectPage from "../pages/projects/CreateProjectPage";
@@ -44,6 +45,7 @@ const PAGE_COMPONENTS = {
   [ROUTES.PROJECT_SCOPE_HISTORY]: ScopeHistoryPage, // S2-24
   [ROUTES.MODERNIZATION_ASSESSMENT]: ModernizationAssessmentWorkspacePage, // T-23
   [ROUTES.EVIDENCE_REPOSITORY]: EvidenceRepositoryPage, // T-61
+  [ROUTES.PROMPT_FAMILY]: PromptManagementPage, // S2-61
   [ROUTES.REPOSITORIES]: RepositoriesHubPage, // T-65
   [ROUTES.LEGACY_DISCOVERY]: LegacyDiscoveryWorkspacePage, // T-21
   [ROUTES.PROJECT_NEW]: CreateProjectPage, // S2-07

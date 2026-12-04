@@ -25,6 +25,7 @@ import {
   ASSIGNMENT_STATUS,
   PROMPT_LIFECYCLE,
   PROMPT_TIERS,
+  RETIRE_BLOCK_ACTION,
   RUN_DISPOSITION,
   RUN_KIND,
   RUN_STATUS,
@@ -159,16 +160,14 @@ export const recordPromptReview = async (versionId, reviewNotes) => {
 };
 
 /**
- * Create new version from a retained parent. The parent is copied, never
- * overwritten. A family has at most one open draft.
+ * Create new version from a retained (Published / Retired) parent. The parent is
+ * copied, never overwritten.
  */
 export const createDraftVersion = async (parentVersionId, { author }) => {
   const parent = findVersion(parentVersionId);
   if (!parent) return fail(`Unknown prompt version "${parentVersionId}"`);
+  if (isEditableVersion(parent)) return fail("A new version starts from a Published or Retired version.");
   const list = familyVersions(parent.familyId);
-  if (list.some((v) => v.status === PROMPT_LIFECYCLE.DRAFT)) {
-    return fail("This prompt already has a draft. Save or publish it first.");
-  }
   const next = `v${(Math.max(...list.map(versionNumber)) + 0.1).toFixed(1)}`;
   const draft = {
     id: `${parent.familyId}-${next}`,
@@ -181,6 +180,7 @@ export const createDraftVersion = async (parentVersionId, { author }) => {
     projectIds: [...(parent.projectIds || [])],
     changeRationale: "",
     reviewNotes: "",
+    testSnapshot: null,
     author,
     createdAt: today(),
     approver: null,
@@ -194,16 +194,20 @@ export const createDraftVersion = async (parentVersionId, { author }) => {
 /**
  * Publish version. It becomes immutable and may be made the compatible default.
  * Existing project assignments are NOT changed.
- * @param {{ changeRationale, approver, effectiveDate, makeDefault? }} details
+ * @param {{ changeRationale, reviewNotes, approver, effectiveDate, makeDefault? }} details
  */
-export const publishPromptVersion = async (versionId, { changeRationale, approver, effectiveDate, makeDefault = false }) => {
+export const publishPromptVersion = async (
+  versionId,
+  { changeRationale, reviewNotes, approver, effectiveDate, makeDefault = false }
+) => {
   const version = findVersion(versionId);
   if (!version) return fail(`Unknown prompt version "${versionId}"`);
   if (!isEditableVersion(version)) return fail(`Only a Draft can be published (${version.version} is ${version.status}).`);
-  if (!changeRationale || !approver || !effectiveDate) {
-    return fail("Change rationale, approver and effective date are required to publish.");
+  if (!version.text.trim()) return fail("Add the prompt text before publishing.");
+  if (!changeRationale || !reviewNotes || !approver || !effectiveDate) {
+    return fail("Change rationale, review notes, approver and effective date are required to publish.");
   }
-  Object.assign(version, { status: PROMPT_LIFECYCLE.PUBLISHED, changeRationale, approver, effectiveDate });
+  Object.assign(version, { status: PROMPT_LIFECYCLE.PUBLISHED, changeRationale, reviewNotes, approver, effectiveDate });
   if (makeDefault) findFamily(version.familyId).defaultVersionId = version.id;
   return respond(clone(version));
 };
@@ -218,19 +222,53 @@ export const setDefaultPromptVersion = async (familyId, versionId) => {
   return respond(toFamilyRow(family));
 };
 
-/** Active project assignments pinned to a version – the Retire dialog lists them. */
+/**
+ * Active project assignments pinned to a version – the Retire dialog lists them,
+ * each with the other versions it can move to.
+ */
 export const getAffectedAssignments = async (versionId) =>
-  respond(clone(assignments.filter((a) => a.versionId === versionId)));
+  respond(
+    assignments
+      .filter((a) => a.versionId === versionId)
+      .map((a) => ({
+        ...toAssignmentRow(a),
+        eligibleVersions: clone(eligibleVersions(a.familyId, a.projectId).filter((v) => v.id !== versionId)),
+      }))
+  );
 
 /**
- * Retire a Published version. Assignments pinned to it stay (history is kept)
- * but show "Retired – action needed" until each is resolved on Screen 3.
+ * Retire a Published version. Every assignment pinned to it must be resolved: moved
+ * to another eligible version, or left without a prompt (execution blocked). Each
+ * change is added to the assignment's history. Nothing changes if one is unresolved.
+ * @param {{ reason, authorizedBy?, effectiveDate?, resolutions?: { projectId, actionId, choice }[] }} details
+ *        choice = version id or RETIRE_BLOCK_ACTION
  */
-export const retirePromptVersion = async (versionId, { reason }) => {
+export const retirePromptVersion = async (
+  versionId,
+  { reason, authorizedBy, effectiveDate, resolutions = [] }
+) => {
   const version = findVersion(versionId);
   if (!version) return fail(`Unknown prompt version "${versionId}"`);
   if (version.status !== PROMPT_LIFECYCLE.PUBLISHED) return fail("Only a Published version can be retired.");
   if (!reason) return fail("A reason is required to retire a version.");
+  const affected = assignments
+    .filter((a) => a.versionId === versionId)
+    .map((a) => ({
+      assignment: a,
+      choice: resolutions.find((r) => r.projectId === a.projectId && r.actionId === a.actionId)?.choice,
+    }));
+  const isResolved = ({ assignment: a, choice }) =>
+    choice === RETIRE_BLOCK_ACTION ||
+    eligibleVersions(a.familyId, a.projectId).some((v) => v.id === choice && v.id !== versionId);
+  if (!affected.every(isResolved)) return fail("Resolve every affected assignment first.");
+  if (affected.length && (!authorizedBy || !effectiveDate)) {
+    return fail("Authorization and effective date are required to change assignments.");
+  }
+  affected.forEach(({ assignment, choice }) => {
+    const toVersionId = choice === RETIRE_BLOCK_ACTION ? null : choice;
+    assignment.history.push({ fromVersionId: versionId, toVersionId, reason, authorizedBy, effectiveDate });
+    assignment.versionId = toVersionId;
+  });
   Object.assign(version, { status: PROMPT_LIFECYCLE.RETIRED, retiredReason: reason });
   const family = findFamily(version.familyId);
   if (family.defaultVersionId === versionId) family.defaultVersionId = null;
@@ -254,6 +292,7 @@ export const getPromptMappings = async ({ deliverableId, actionId, familyId } = 
       actionId: m.actionId,
       actionLabel: actionLabel(m.actionId),
       familyId: m.familyId,
+      familyName: findFamily(m.familyId)?.name || null,
       templates: promptTemplatesMock.filter((t) => m.templateIds.includes(t.id)),
     }));
   return respond(clone(rows));
