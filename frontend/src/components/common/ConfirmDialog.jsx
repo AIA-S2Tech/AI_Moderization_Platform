@@ -7,6 +7,8 @@ import Modal from "./Modal";
 //   title="Run 'Generate System Overview'?"
 //   message="The AI workflow will create a new artifact with status 'Generated' in this workspace."
 //   confirmLabel="Run" />
+// isConfirmLoading: optional – spinner on the confirm button and Cancel disabled
+// while an async confirm is running (e.g. Activate project, S2-12).
 const ConfirmDialog = ({
   isOpen,
   onClose,
@@ -15,18 +17,21 @@ const ConfirmDialog = ({
   message,
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
+  isConfirmLoading = false,
 }) => (
   <Modal
     isOpen={isOpen}
-    onClose={onClose}
+    onClose={isConfirmLoading ? () => {} : onClose}
     title={title}
     size="md"
     footer={
       <>
-        <Button variant="outline" onClick={onClose}>
+        <Button variant="outline" onClick={onClose} isDisabled={isConfirmLoading}>
           {cancelLabel}
         </Button>
-        <Button onClick={onConfirm}>{confirmLabel}</Button>
+        <Button onClick={onConfirm} isLoading={isConfirmLoading} loadingText={confirmLabel}>
+          {confirmLabel}
+        </Button>
       </>
     }
   >
