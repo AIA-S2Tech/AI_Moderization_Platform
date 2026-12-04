@@ -20,6 +20,7 @@ import {
   getDeliverable,
   getDeliverablesByCapability,
 } from "../config/methodology";
+import { todayDate } from "../utils/date";
 
 // Small delay so loading states are visible and behave like a real request.
 const MOCK_DELAY_MS = 300;
@@ -120,6 +121,34 @@ export const saveScopeDraft = async (deliverableIds) => {
     scopeVersions = [...scopeVersions, draft];
   }
   draft.deliverableIds = ids;
+  return respond(withCounts(draft));
+};
+
+/**
+ * Save the proposal of the draft scope (Save proposal on concept 5, S2-24).
+ * @param {{ reason: string }} changes
+ */
+export const saveScopeProposal = async (versionId, { reason }) => {
+  const draft = draftVersion();
+  if (draft?.id !== versionId) throw new Error("Only a Draft scope can be changed.");
+  draft.reason = reason;
+  return respond(withCounts(draft));
+};
+
+/**
+ * Authorize the draft scope (S2-26): it becomes Active and the previous one Superseded.
+ * Earlier versions and deliverable statuses are kept. Rejects while a required
+ * prerequisite is missing.
+ * @param {{ authorizedBy: string }} details
+ */
+export const authorizeScopeVersion = async (versionId, { authorizedBy }) => {
+  const draft = draftVersion();
+  if (draft?.id !== versionId) throw new Error("Only a Draft scope can be authorized.");
+  const { blocking } = await checkScopeDependencies(draft.deliverableIds);
+  if (blocking) throw new Error("Add the required inputs before authorizing.");
+  const previous = activeVersion();
+  if (previous) previous.status = "Superseded";
+  Object.assign(draft, { status: "Active", authorizedBy, effectiveDate: todayDate() });
   return respond(withCounts(draft));
 };
 
