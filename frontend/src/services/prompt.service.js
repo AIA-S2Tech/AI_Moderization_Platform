@@ -23,6 +23,7 @@ import {
 } from "../mocks/prompts";
 import {
   ASSIGNMENT_STATUS,
+  PROMPT_APPLICABILITY,
   PROMPT_LIFECYCLE,
   PROMPT_TIERS,
   RETIRE_BLOCK_ACTION,
@@ -88,8 +89,17 @@ const toFamilyRow = (family) => {
     latestVersion: latest?.version || null,
     defaultVersion: versionLabel(family.defaultVersionId), // null → "None"
     state: latest?.status || null,
+    applicability: latest?.applicability || null, // of the latest version (S2-60)
   };
 };
+
+/**
+ * What the signed-in user may do in the Prompt Library (S2-60). Only authorized
+ * prompt authors see "+ New prompt family". Mock: always an author; the API
+ * decides from the user's role next sprint (PM-INT).
+ * @returns {Promise<{ canCreateFamily: boolean }>}
+ */
+export const getPromptPermissions = async () => respond({ canCreateFamily: true });
 
 /**
  * Prompt families with optional search (name or ID) and filters.
@@ -106,6 +116,73 @@ export const getPromptFamilies = async ({ search = "", capability, type, status,
     .filter((f) => !owner || f.owner === owner)
     .filter((f) => !tier || f.tier === Number(tier));
   return respond(rows);
+};
+
+// Stable prompt ID prefix per workspace: PRM-LD-001 (Legacy Discovery), PRM-COM-001 (common).
+// LD and COM follow the conceptual screens; the others are proposed until the
+// methodology owner confirms the naming.
+const PROMPT_ID_CODES = {
+  legacyDiscovery: "LD",
+  businessRuleIntelligence: "BRI",
+  modernizationAssessment: "MA",
+  targetedModernization: "TM",
+  aiCodeTransformation: "ACT",
+};
+
+const nextFamilyId = (capability) => {
+  const prefix = `PRM-${PROMPT_ID_CODES[capability] || "COM"}-`;
+  const used = families
+    .filter((f) => f.id.startsWith(prefix))
+    .map((f) => parseInt(f.id.slice(prefix.length), 10) || 0);
+  return `${prefix}${String(Math.max(0, ...used) + 1).padStart(3, "0")}`;
+};
+
+/**
+ * Create a prompt family (Screen 1 "+ New prompt family", S2-60). Gets the next stable
+ * ID for its workspace and an empty first Draft v0.1 (no parent) – the author pastes the
+ * full text in the editor (Screen 2). Only authorized authors (getPromptPermissions).
+ * @param {{ name, purpose, type, owner, capability, tier }} details – capability null = common
+ * @returns {Promise<object>} the new library row (with id and the draft as latestVersion)
+ */
+export const createPromptFamily = async ({ name, purpose, type, owner, capability = null, tier = 1 }) => {
+  const cleanName = (name || "").trim();
+  if (!cleanName || !(purpose || "").trim() || !type || !(owner || "").trim()) {
+    return fail("Name, purpose, type and owner are required.");
+  }
+  if (families.some((f) => f.name.toLowerCase() === cleanName.toLowerCase() && f.capability === capability)) {
+    return fail(`A prompt family named "${cleanName}" already exists in this workspace.`);
+  }
+
+  const family = {
+    id: nextFamilyId(capability),
+    name: cleanName,
+    title: `${cleanName} ${type} Prompt`,
+    purpose: purpose.trim(),
+    type,
+    owner: owner.trim(),
+    capability,
+    tier: Number(tier),
+    defaultVersionId: null, // nothing published yet → "None"
+  };
+  families.push(family);
+  versions.push({
+    id: `${family.id}-v0.1`,
+    familyId: family.id,
+    version: "v0.1",
+    status: PROMPT_LIFECYCLE.DRAFT,
+    parentVersionId: null,
+    summary: "Initial draft",
+    applicability: PROMPT_APPLICABILITY.STANDARD,
+    projectIds: [],
+    changeRationale: "",
+    reviewNotes: "",
+    author: family.owner,
+    createdAt: today(),
+    approver: null,
+    effectiveDate: null,
+    text: "",
+  });
+  return respond(toFamilyRow(family));
 };
 
 // ── Prompt Management & Editor (Screen 2) ──────────────────────────────

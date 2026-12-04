@@ -46,6 +46,10 @@ export const ROUTES = {
   SEARCH: "/search",
   HELP: "/help",
 
+  // Prompt Management (Methodology): Screen A Prompt Library (S2-60).
+  // Screen B opens at /methodology/prompts/:familyId (S2-61).
+  PROMPT_LIBRARY: "/methodology/prompts",
+
   // Internal – shared component showcase (page built in T-07)
   DEV_UI_KIT: "/dev/ui-kit",
 };
@@ -111,6 +115,7 @@ export const PRIVATE_PAGES = [
   { path: ROUTES.PROFILE, title: "My Profile", breadcrumb: "Profile", parent: ROUTES.DASHBOARD },
   { path: ROUTES.SEARCH, title: "Search Results", breadcrumb: "Search", parent: ROUTES.DASHBOARD },
   { path: ROUTES.HELP, title: "Help & Support", breadcrumb: "Help", parent: ROUTES.DASHBOARD },
+  { path: ROUTES.PROMPT_LIBRARY, title: "Prompt Library", breadcrumb: "Prompt Management", parent: ROUTES.DASHBOARD },
   { path: ROUTES.DEV_UI_KIT, title: "UI Kit (internal)", breadcrumb: "UI Kit", parent: ROUTES.DASHBOARD },
 ];
 
