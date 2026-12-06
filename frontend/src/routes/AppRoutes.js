@@ -26,6 +26,7 @@ import ScopeHistoryPage from "../pages/projects/ScopeHistoryPage";
 import EvidenceRepositoryPage from "../pages/repositories/EvidenceRepositoryPage";
 import PromptManagementPage from "../pages/prompts/PromptManagementPage";
 import RepositoriesHubPage from "../pages/repositories/RepositoriesHubPage";
+import PromptLibraryPage from "../pages/prompts/PromptLibraryPage";
 import LegacyDiscoveryWorkspacePage from "../pages/workspaces/LegacyDiscoveryWorkspacePage";
 import CreateProjectPage from "../pages/projects/CreateProjectPage";
 import ProjectReviewPage from "../pages/projects/ProjectReviewPage";
@@ -48,6 +49,7 @@ const PAGE_COMPONENTS = {
   [ROUTES.EVIDENCE_REPOSITORY]: EvidenceRepositoryPage, // T-61
   [ROUTES.PROMPT_FAMILY]: PromptManagementPage, // S2-61
   [ROUTES.REPOSITORIES]: RepositoriesHubPage, // T-65
+  [ROUTES.PROMPT_LIBRARY]: PromptLibraryPage, // S2-60 – Prompt Management Screen A
   [ROUTES.LEGACY_DISCOVERY]: LegacyDiscoveryWorkspacePage, // T-21
   [ROUTES.PROJECT_NEW]: CreateProjectPage, // S2-07
   [ROUTES.PROJECT_NEW_REVIEW]: ProjectReviewPage, // S2-12 – setup step 3
