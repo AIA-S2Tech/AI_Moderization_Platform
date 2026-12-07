@@ -1,7 +1,9 @@
-# Scope draft APIs (S2-27, part 1). All routes need a valid access token.
+# Scope draft & dependency check APIs (S2-27). All routes need a valid access token.
 #
 #   GET  /api/projects/:projectId/scope              active scope + open draft (null when none)
 #   PUT  /api/projects/:projectId/scope/draft        save the selected deliverables as the draft
+#   POST /api/projects/:projectId/scope/draft/check  missing prerequisites of the draft, and the ones
+#                                                    existing certified items already satisfy
 #
 # Deliverables are sent and returned by their code (e.g. "system-overview"), the ids the
 # frontend uses (config/methodology.js). Response keys are camelCase, like the evidence API,
@@ -17,6 +19,8 @@ from extensions import db
 from app.core.models import Project
 from app.scope.models import (
     Deliverable,
+    DeliverablePrerequisite,
+    ProjectDeliverable,
     ProjectScopeItem,
     ProjectScopeVersion,
 )
@@ -153,3 +157,55 @@ def save_scope_draft(project_id):
     logging.info("Scope draft %s saved for project %s (%s deliverables)", draft.id, project.id, len(selected))
     return jsonify(_serialize_version(draft, _methodology_deliverables(project))), 201 if created else 200
 
+
+# ── Dependency check ────────────────────────────────────────────────────
+@scope_bp.route("/draft/check", methods=["POST"])
+@jwt_required()
+def check_scope_draft(project_id):
+    """
+    Checks the project's saved draft scope. A prerequisite that is not selected is "missing",
+    unless the project already has a certified item for it – then it is "satisfied".
+    Each entry says whether the prerequisite is required (is_required FALSE = warning only).
+    """
+    project = db.session.get(Project, project_id)
+    if not project:
+        return _error("Project not found", 404)
+
+    draft = _scope_version(project, "DRAFT")
+    if not draft:
+        return _error("This project has no draft scope", 404)
+    selected = draft.deliverables
+
+    selected_ids = {d.id for d in selected}
+    certified = {
+        row.deliverable_id: row.certified_item_id
+        for row in ProjectDeliverable.query.filter(
+            ProjectDeliverable.project_id == project.id,
+            ProjectDeliverable.certified_item_id.isnot(None),
+        )
+    }
+    prerequisites = (
+        DeliverablePrerequisite.query.filter(DeliverablePrerequisite.deliverable_id.in_(selected_ids)).all()
+        if selected_ids
+        else []
+    )
+    deliverables = {d.id: d for d in _methodology_deliverables(project)}
+
+    def order(p):
+        return deliverables[p.deliverable_id].sort_key, deliverables[p.prerequisite_deliverable_id].sort_key
+
+    missing, satisfied = [], []
+    for p in sorted(prerequisites, key=order):
+        if p.prerequisite_deliverable_id in selected_ids:
+            continue
+        entry = {
+            "deliverableId": deliverables[p.deliverable_id].code,
+            "prerequisiteId": deliverables[p.prerequisite_deliverable_id].code,
+            "required": p.is_required,
+        }
+        if p.prerequisite_deliverable_id in certified:
+            satisfied.append({**entry, "certifiedItemId": certified[p.prerequisite_deliverable_id]})
+        else:
+            missing.append(entry)
+
+    return jsonify({"missing": missing, "satisfied": satisfied}), 200
