@@ -1,234 +1,9 @@
 {
-  "_comment": "Seed for the project scope tables (S2-25). Same values as frontend/src/config/methodology.js and frontend/src/mocks/scope.js (Project Scope concept screens).",
-  "methodology_versions": [
-    {
-      "label": "v1.0",
-      "status": "PUBLISHED"
-    }
-  ],
-  "deliverables": [
-    {
-      "code": "system-overview",
-      "name": "System Overview",
-      "capability": "legacyDiscovery",
-      "actions": [
-        "generate-system-overview",
-        "generate-process-flow",
-        "generate-dependency-analysis"
-      ],
-      "prerequisites": []
-    },
-    {
-      "code": "application-component-inventory",
-      "name": "Application / Component Inventory",
-      "capability": "legacyDiscovery",
-      "actions": [
-        "generate-application-inventory",
-        "generate-interface-inventory",
-        "generate-dependency-analysis"
-      ],
-      "prerequisites": []
-    },
-    {
-      "code": "evidence-gap-analysis",
-      "name": "Evidence Gap Analysis",
-      "capability": "legacyDiscovery",
-      "actions": [
-        "identify-evidence-gaps",
-        "generate-sme-questions"
-      ],
-      "prerequisites": [
-        {
-          "code": "system-overview",
-          "required": false
-        },
-        {
-          "code": "application-component-inventory",
-          "required": false
-        }
-      ]
-    },
-    {
-      "code": "business-rule-catalog",
-      "name": "Business Rule Catalog",
-      "capability": "businessRuleIntelligence",
-      "actions": [
-        "extract-business-rules",
-        "identify-conflicting-rules",
-        "identify-unconfirmed-rules",
-        "generate-decision-tables"
-      ],
-      "prerequisites": [
-        {
-          "code": "application-component-inventory",
-          "required": true
-        }
-      ]
-    },
-    {
-      "code": "rule-traceability-matrix",
-      "name": "Rule Traceability Matrix",
-      "capability": "businessRuleIntelligence",
-      "actions": [
-        "generate-rule-traceability"
-      ],
-      "prerequisites": [
-        {
-          "code": "business-rule-catalog",
-          "required": true
-        }
-      ]
-    },
-    {
-      "code": "sme-validation-package",
-      "name": "SME Validation Package",
-      "capability": "businessRuleIntelligence",
-      "actions": [
-        "generate-sme-validation-package",
-        "generate-test-scenarios"
-      ],
-      "prerequisites": [
-        {
-          "code": "business-rule-catalog",
-          "required": true
-        }
-      ]
-    },
-    {
-      "code": "modernization-assessment",
-      "name": "Modernization Assessment",
-      "capability": "modernizationAssessment",
-      "actions": [
-        "assess-technical-condition",
-        "assess-business-impact",
-        "generate-assessment-report"
-      ],
-      "prerequisites": [
-        {
-          "code": "system-overview",
-          "required": true
-        },
-        {
-          "code": "business-rule-catalog",
-          "required": false
-        }
-      ]
-    },
-    {
-      "code": "modernization-prioritization-matrix",
-      "name": "Modernization Prioritization Matrix",
-      "capability": "modernizationAssessment",
-      "actions": [
-        "identify-change-candidates",
-        "risk-and-effort-assessment",
-        "assess-business-impact"
-      ],
-      "prerequisites": [
-        {
-          "code": "modernization-assessment",
-          "required": true
-        }
-      ]
-    },
-    {
-      "code": "modernization-alternatives-recommended-path",
-      "name": "Modernization Alternatives & Recommended Path",
-      "capability": "modernizationAssessment",
-      "actions": [
-        "analyze-modernization-options",
-        "generate-assessment-report"
-      ],
-      "prerequisites": [
-        {
-          "code": "modernization-assessment",
-          "required": true
-        }
-      ]
-    },
-    {
-      "code": "target-state-definition",
-      "name": "Target-State Definition",
-      "capability": "targetedModernization",
-      "actions": [
-        "define-modernization-path",
-        "identify-reuse-opportunities",
-        "integration-strategy",
-        "data-migration-strategy"
-      ],
-      "prerequisites": [
-        {
-          "code": "modernization-alternatives-recommended-path",
-          "required": true
-        }
-      ]
-    },
-    {
-      "code": "phased-modernization-roadmap",
-      "name": "Phased Modernization Roadmap",
-      "capability": "targetedModernization",
-      "actions": [
-        "define-sequence-and-phases",
-        "generate-roadmap"
-      ],
-      "prerequisites": [
-        {
-          "code": "target-state-definition",
-          "required": true
-        }
-      ]
-    },
-    {
-      "code": "targeted-transformation-package",
-      "name": "Targeted Transformation Package",
-      "capability": "aiCodeTransformation",
-      "actions": [
-        "analyze-code",
-        "generate-code-explanations",
-        "identify-refactoring-opportunities",
-        "generate-code-conversion-plan",
-        "accelerate-code-transformation"
-      ],
-      "prerequisites": [
-        {
-          "code": "target-state-definition",
-          "required": true
-        },
-        {
-          "code": "business-rule-catalog",
-          "required": true
-        }
-      ]
-    },
-    {
-      "code": "transformation-validation-traceability-package",
-      "name": "Transformation Validation & Traceability Package",
-      "capability": "aiCodeTransformation",
-      "actions": [
-        "generate-unit-test-cases",
-        "review-and-validate-code-changes"
-      ],
-      "prerequisites": [
-        {
-          "code": "targeted-transformation-package",
-          "required": true
-        },
-        {
-          "code": "rule-traceability-matrix",
-          "required": false
-        }
-      ]
-    }
-  ],
-  "project": {
-    "client": "State of Example",
-    "name": "Eligibility Modernization",
-    "system": "Eligibility Mainframe (ELIG)",
-    "methodology_version": "v1.0",
-    "status": "ACTIVE"
-  },
+  "project_code": "MMIS",
   "scope_versions": [
     {
       "version_label": "v1.0",
+      "title": "Initial baseline",
       "status": "SUPERSEDED",
       "reason": "Initial project scope",
       "effective_date": "2026-10-01",
@@ -243,6 +18,7 @@
     },
     {
       "version_label": "v1.1",
+      "title": "Scope expansion",
       "status": "ACTIVE",
       "reason": "Client asked for a modernization assessment",
       "effective_date": "2026-11-02",
@@ -259,6 +35,7 @@
     },
     {
       "version_label": "v1.2",
+      "title": "Proposed change",
       "status": "DRAFT",
       "reason": "Client requests roadmap planning",
       "effective_date": null,
@@ -277,13 +54,13 @@
     }
   ],
   "deliverable_statuses": {
-    "system-overview": "Complete",
-    "application-component-inventory": "Complete",
-    "evidence-gap-analysis": "Complete",
-    "business-rule-catalog": "Complete",
-    "rule-traceability-matrix": "Complete",
-    "sme-validation-package": "In Progress",
-    "modernization-assessment": "Not Started",
-    "modernization-alternatives-recommended-path": "Not Started"
+    "system-overview": "COMPLETE",
+    "application-component-inventory": "COMPLETE",
+    "evidence-gap-analysis": "COMPLETE",
+    "business-rule-catalog": "COMPLETE",
+    "rule-traceability-matrix": "COMPLETE",
+    "sme-validation-package": "IN_PROGRESS",
+    "modernization-assessment": "NOT_STARTED",
+    "modernization-alternatives-recommended-path": "NOT_STARTED"
   }
 }

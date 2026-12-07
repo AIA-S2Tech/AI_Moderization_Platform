@@ -14,9 +14,9 @@ from flask_jwt_extended import get_jwt_identity, jwt_required
 from marshmallow import Schema, ValidationError, fields
 
 from extensions import db
+from app.core.models import Project
 from app.scope.models import (
     Deliverable,
-    Project,
     ProjectScopeItem,
     ProjectScopeVersion,
 )
@@ -52,10 +52,11 @@ def _serialize_version(version, all_deliverables):
     """Version with its deliverable ids and counts: "3 / 5 workspaces | 8 / 13 deliverables"."""
     if not version:
         return None
-    selected = sorted(version.deliverables, key=lambda d: d.sort_order)
+    selected = sorted(version.deliverables, key=lambda d: d.sort_key)
     return {
         "id": version.id,
         "version": version.version_label,
+        "title": version.title,
         "status": version.status,
         "reason": version.reason,
         "effectiveDate": version.effective_date.isoformat() if version.effective_date else None,
@@ -63,8 +64,8 @@ def _serialize_version(version, all_deliverables):
         "authorizedBy": version.authorized_by,
         "authorizedAt": version.authorized_at.isoformat() if version.authorized_at else None,
         "deliverableIds": [d.code for d in selected],
-        "workspaces": len({d.capability for d in selected}),
-        "totalWorkspaces": len({d.capability for d in all_deliverables}),
+        "workspaces": len({d.capability_id for d in selected}),
+        "totalWorkspaces": len({d.capability_id for d in all_deliverables}),
         "deliverables": len(selected),
         "totalDeliverables": len(all_deliverables),
     }
@@ -86,10 +87,14 @@ def _load_selection(project):
     return [by_code[code] for code in codes]
 
 
-def _next_version_label(project):
-    # v1.0, v1.1, v1.2 … – the same numbering as the frontend scope service.
-    count = ProjectScopeVersion.query.filter_by(project_id=project.id).count()
-    return f"v1.{count}"
+def _next_version_no(project):
+    last = db.session.query(db.func.max(ProjectScopeVersion.version_no)).filter_by(project_id=project.id).scalar()
+    return (last or 0) + 1
+
+
+def _version_label(version_no):
+    # 1 → v1.0, 2 → v1.1, 3 → v1.2 … – the same labels as the frontend scope service.
+    return f"v1.{version_no - 1}"
 
 
 # ── Active + draft ──────────────────────────────────────────────────────
@@ -120,6 +125,8 @@ def save_scope_draft(project_id):
     project = db.session.get(Project, project_id)
     if not project:
         return _error("Project not found", 404)
+    if not project.methodology_version_id:
+        return _error("Project has no methodology version", 409)
     try:
         selected = _load_selection(project)
     except ValidationError as err:
@@ -128,14 +135,19 @@ def save_scope_draft(project_id):
     draft = _scope_version(project, "DRAFT")
     created = draft is None
     if created:
+        version_no = _next_version_no(project)
         draft = ProjectScopeVersion(
             project_id=project.id,
-            version_label=_next_version_label(project),
+            version_no=version_no,
+            version_label=_version_label(version_no),
+            methodology_version_id=project.methodology_version_id,
             status="DRAFT",
             requested_by=int(get_jwt_identity()),
         )
         db.session.add(draft)
-    draft.items = [ProjectScopeItem(deliverable=d) for d in selected]
+    # Keep the rows of deliverables that stay selected, add the new ones, drop the rest.
+    existing = {item.deliverable_id: item for item in draft.items}
+    draft.items = [existing.get(d.id) or ProjectScopeItem(deliverable=d) for d in selected]
     db.session.commit()
 
     logging.info("Scope draft %s saved for project %s (%s deliverables)", draft.id, project.id, len(selected))
