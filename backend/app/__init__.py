@@ -53,6 +53,9 @@ def create_app():
     from app.repositories.evidence_routes import evidence_bp  # T-33
     app.register_blueprint(evidence_bp, url_prefix="/api/projects/<int:project_id>/evidence")
 
+    from app.scope.routes import scope_bp  # S2-27
+    app.register_blueprint(scope_bp, url_prefix="/api/projects/<int:project_id>/scope")
+
     with app.app_context():
 
         # Import ALL model modules here.
@@ -60,6 +63,8 @@ def create_app():
         from app.repositories import models as repository_models  # noqa: F401  (files, evidence, artifacts, certified)
         from app.core import models as core_models  # noqa: F401  (S2-30: clients, projects, capabilities)
         from app.workspaces import models as workspace_models  # noqa: F401  (S2-16: sme_tasks, issues)
+        from app.repositories import models as repository_models  # noqa: F401  (T-32)
+        from app.scope import models as scope_models  # noqa: F401  (S2-25)
 
         # Import your other model modules here.
         # Example:
@@ -71,5 +76,9 @@ def create_app():
     # CLI: flask --app run seed-repositories [--reset] [--project-code MMIS] [--user-id N]
     from app.repositories.seed import seed_repositories_command
     app.cli.add_command(seed_repositories_command)
+
+    # CLI: flask --app run seed-scope [--reset]  (S2-25)
+    from app.scope.seed import seed_scope_command
+    app.cli.add_command(seed_scope_command)
 
     return app
