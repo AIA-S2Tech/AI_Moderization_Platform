@@ -1,1 +1,1 @@
-# Repositories module (T-32): Evidence, Artifact and Certified Knowledge repositories.
+# Repositories module: Evidence, Artifact and Certified Knowledge repositories (Database Design v2 tables).
