@@ -58,6 +58,7 @@ def create_app():
         # Import ALL model modules here.
         from app.users.models import User
         from app.repositories import models as repository_models  # noqa: F401  (T-32)
+        from app.core import models as core_models  # noqa: F401  (S2-30: clients, projects, capabilities)
 
         # Import your other model modules here.
         # Example:
