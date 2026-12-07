@@ -1,0 +1,66 @@
+{
+  "project_code": "MMIS",
+  "scope_versions": [
+    {
+      "version_label": "v1.0",
+      "title": "Initial baseline",
+      "status": "SUPERSEDED",
+      "reason": "Initial project scope",
+      "effective_date": "2026-10-01",
+      "deliverables": [
+        "system-overview",
+        "application-component-inventory",
+        "evidence-gap-analysis",
+        "business-rule-catalog",
+        "rule-traceability-matrix",
+        "sme-validation-package"
+      ]
+    },
+    {
+      "version_label": "v1.1",
+      "title": "Scope expansion",
+      "status": "ACTIVE",
+      "reason": "Client asked for a modernization assessment",
+      "effective_date": "2026-11-02",
+      "deliverables": [
+        "system-overview",
+        "application-component-inventory",
+        "evidence-gap-analysis",
+        "business-rule-catalog",
+        "rule-traceability-matrix",
+        "sme-validation-package",
+        "modernization-assessment",
+        "modernization-alternatives-recommended-path"
+      ]
+    },
+    {
+      "version_label": "v1.2",
+      "title": "Proposed change",
+      "status": "DRAFT",
+      "reason": "Client requests roadmap planning",
+      "effective_date": null,
+      "deliverables": [
+        "system-overview",
+        "application-component-inventory",
+        "evidence-gap-analysis",
+        "business-rule-catalog",
+        "rule-traceability-matrix",
+        "sme-validation-package",
+        "modernization-assessment",
+        "modernization-alternatives-recommended-path",
+        "target-state-definition",
+        "phased-modernization-roadmap"
+      ]
+    }
+  ],
+  "deliverable_statuses": {
+    "system-overview": "COMPLETE",
+    "application-component-inventory": "COMPLETE",
+    "evidence-gap-analysis": "COMPLETE",
+    "business-rule-catalog": "COMPLETE",
+    "rule-traceability-matrix": "COMPLETE",
+    "sme-validation-package": "IN_PROGRESS",
+    "modernization-assessment": "NOT_STARTED",
+    "modernization-alternatives-recommended-path": "NOT_STARTED"
+  }
+}
