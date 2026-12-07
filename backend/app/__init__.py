@@ -57,8 +57,9 @@ def create_app():
 
         # Import ALL model modules here.
         from app.users.models import User
-        from app.repositories import models as repository_models  # noqa: F401  (T-32)
+        from app.repositories import models as repository_models  # noqa: F401  (files, evidence, artifacts, certified)
         from app.core import models as core_models  # noqa: F401  (S2-30: clients, projects, capabilities)
+        from app.workspaces import models as workspace_models  # noqa: F401  (S2-16: sme_tasks, issues)
 
         # Import your other model modules here.
         # Example:
@@ -67,7 +68,7 @@ def create_app():
 
         logging.info("Database extensions initialized.")
 
-    # CLI: flask --app run seed-repositories [--reset]  (T-32)
+    # CLI: flask --app run seed-repositories [--reset] [--project-code MMIS] [--user-id N]
     from app.repositories.seed import seed_repositories_command
     app.cli.add_command(seed_repositories_command)
 
