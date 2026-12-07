@@ -7,6 +7,9 @@
 //     Actions    → ApprovedActionsPanel (left) + RecentArtifactsTable (right) + SummaryStatsRow (bottom)
 //     Artifacts / Evidence → RepositoryPanel, compact, filtered to this capability (T-19)
 //     SME Tasks / Issues   → EmptyState placeholder (T-20)
+// A workspace with no deliverables in the project scope still opens (e.g. from a
+// bookmarked URL) but read-only (S2-34): a banner, approved actions and the upload /
+// new folder buttons disabled. Existing artifacts and evidence stay visible.
 // It takes only a capability id – titles, theme, actions, stats and tabs come from
 // config/workspaces.js and the numbers from services/workspace.service.js.
 // No capability-specific code in here: a workspace page is just
@@ -25,7 +28,9 @@
 //   ...rest           : props for the outer box
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Box, Grid } from "@chakra-ui/react";
+import { Box, Flex, Grid, Link, Text } from "@chakra-ui/react";
+import { Link as RouterLink } from "react-router-dom";
+import { FiSlash } from "react-icons/fi";
 import PageHeader from "../common/PageHeader";
 import Card from "../common/Card";
 import Tabs from "../common/Tabs";
@@ -41,6 +46,8 @@ import RecentArtifactsTable from "./RecentArtifactsTable";
 import SummaryStatsRow from "./SummaryStatsRow";
 import { DEFAULT_WORKSPACE_TAB, WORKSPACE_TABS, getWorkspaceConfig } from "../../config/workspaces";
 import { getWorkspace } from "../../services/workspace.service";
+import { getWorkspaceDeliverables } from "../../services/scope.service";
+import { ROUTES } from "../../config/routes";
 
 const MethodologyWorkspaceTemplate = ({
   workspaceId,
@@ -68,6 +75,25 @@ const MethodologyWorkspaceTemplate = ({
       isCurrent = false;
     };
   }, [config, workspaceId, reloadCount]);
+
+  // ── Project scope (S2-34): out of scope → read-only ──────────────────
+  // { workspaceId, isOutOfScope } – kept with its workspace id so a slow response for
+  // the previous workspace is never applied to this one.
+  const [scope, setScope] = useState(null);
+
+  useEffect(() => {
+    if (!config) return undefined;
+    let isCurrent = true;
+    getWorkspaceDeliverables(workspaceId)
+      .then((s) => isCurrent && setScope({ workspaceId, isOutOfScope: s.total > 0 && s.inScopeCount === 0 }))
+      // Without scope data the workspace stays editable – the API still checks scope.
+      .catch(() => isCurrent && setScope({ workspaceId, isOutOfScope: false }));
+    return () => {
+      isCurrent = false;
+    };
+  }, [config, workspaceId]);
+
+  const isReadOnly = Boolean(scope && scope.workspaceId === workspaceId && scope.isOutOfScope);
 
   // After an approved action runs: reload quietly (the current data stays on screen
   // until the new data arrives) so Recent Artifacts shows the new artifact.
@@ -111,6 +137,7 @@ const MethodologyWorkspaceTemplate = ({
               artifacts={data ? data.recentArtifacts : []}
               isLoading={showLoading}
               onActionComplete={reload}
+              isReadOnly={isReadOnly}
             />
           </Box>
         );
@@ -119,7 +146,7 @@ const MethodologyWorkspaceTemplate = ({
         return (
           <>
             <Grid templateColumns={{ base: "1fr", lg: "minmax(260px, 1fr) 2fr" }} gap={6} p="cardPadding">
-              <ApprovedActionsPanel workspaceId={workspaceId} onActionComplete={reload} />
+              <ApprovedActionsPanel workspaceId={workspaceId} onActionComplete={reload} isReadOnly={isReadOnly} />
               <RecentArtifactsTable
                 artifacts={data ? data.recentArtifacts : []}
                 isLoading={showLoading}
@@ -146,6 +173,7 @@ const MethodologyWorkspaceTemplate = ({
               compact
               showTabs={false}
               onAction={(actionId) => handleRepositoryAction(tab.repository, actionId)}
+              isActionDisabled={isReadOnly}
               refreshKey={repositoryRefresh}
             />
           </Box>
@@ -169,11 +197,41 @@ const MethodologyWorkspaceTemplate = ({
         mb={6}
       />
 
+      {isReadOnly && (
+        <Flex
+          role="status"
+          align="flex-start"
+          gap={3}
+          mb={6}
+          px={4}
+          py={3}
+          bg="status.warning.bg"
+          color="status.warning.fg"
+          border="1px solid"
+          borderColor="status.warning.border"
+          borderRadius="xl"
+        >
+          <Box as={FiSlash} mt="3px" flexShrink={0} aria-hidden="true" />
+          <Text fontSize="sm">
+            <Text as="span" fontWeight="semibold">
+              Out of scope – read only.
+            </Text>{" "}
+            This workspace is not in the project's active scope, so actions and uploads are disabled. Existing
+            artifacts and evidence are still available. To include it, change the{" "}
+            <Link as={RouterLink} to={ROUTES.PROJECT_SCOPE} textDecoration="underline" fontWeight="semibold">
+              project scope
+            </Link>
+            .
+          </Text>
+        </Flex>
+      )}
+
       <Card padding={0} overflow="hidden">
         <WorkspaceHeader
           title={config.title}
-          status={data && data.status}
-          percentComplete={data ? data.percentComplete : null}
+          // Out of scope: same label as on Home (S2-11), no completion %.
+          status={isReadOnly ? "Out of Scope" : data && data.status}
+          percentComplete={data && !isReadOnly ? data.percentComplete : null}
           isLoading={showLoading}
           menuItems={menuItems}
         />

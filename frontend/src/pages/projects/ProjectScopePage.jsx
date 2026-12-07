@@ -1,7 +1,8 @@
 // Screen 2: Project Scope & Configuration (S2-09). Project Scope concept, screen 2.
 // One page for both uses – the route sets the mode:
 //   setup  : /projects/new/scope – step 2 of Create project (WizardStepper shown)
-//   change : /admin/settings/scope – Project Settings › Scope, edits the draft scope
+//   change : /admin/settings/scope – Project Settings › Scope, edits the draft scope;
+//            "Scope history" and Review scope open Screen 5 (review & authorize, S2-34)
 // Users select deliverables, never individual AI actions; the counters update live.
 // The dependency check (S2-10) re-runs on every change and warns before Review scope;
 // only unmet required prerequisites block activation (enforced in S2-12).
@@ -10,7 +11,7 @@
 import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Box, Flex, Skeleton, Stack, Text } from "@chakra-ui/react";
-import { FiArrowRight } from "react-icons/fi";
+import { FiArrowRight, FiClock } from "react-icons/fi";
 import PageHeader from "../../components/common/PageHeader";
 import Card from "../../components/common/Card";
 import Button from "../../components/common/Button";
@@ -118,16 +119,14 @@ const ProjectScopePage = () => {
 
   const handleSaveDraft = () => run("draft", () => toast.success("Scope saved as draft"));
 
-  // Next: Review & activate (setup, S2-12) / review & authorize (change, S2-26).
+  // Next: Review & activate (setup, S2-12) / Scope History to review & authorize (change, S2-26).
   const handleReview = () => {
     if (!selected.length) {
       setError("Select at least one deliverable.");
       return;
     }
     run("review", () => {
-      const reviewPath = isSetup ? getSetupStepPath("review") : null;
-      if (reviewPath) navigate(reviewPath);
-      else toast.info("Scope saved. The review step is not available yet.");
+      navigate(isSetup ? getSetupStepPath("review") : ROUTES.PROJECT_SCOPE_HISTORY);
     });
   };
 
@@ -143,6 +142,13 @@ const ProjectScopePage = () => {
       <PageHeader
         title={isSetup ? "Configure scope" : "Project Scope & Configuration"}
         subtitle="Select the applicable workspaces and standard deliverables."
+        actions={
+          isSetup ? null : (
+            <Button variant="outline" leftIcon={<FiClock />} onClick={() => navigate(ROUTES.PROJECT_SCOPE_HISTORY)}>
+              Scope history
+            </Button>
+          )
+        }
       />
 
       {isSetup && <WizardStepper steps={PROJECT_SETUP_STEPS} currentStep="scope" onStepClick={handleStepClick} />}
