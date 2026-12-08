@@ -11,6 +11,7 @@
 //   artifacts        : recent artifacts of the workspace (workspace.service)
 //   isLoading        : workspace data still loading (artifacts)
 //   onActionComplete : called after an approved action runs (reload the workspace data)
+//   isReadOnly       : workspace out of the project scope (S2-34) – all actions disabled
 //   ...rest          : props for the outer Stack
 //
 // Example:
@@ -24,7 +25,14 @@ import ApprovedActionsPanel from "./ApprovedActionsPanel";
 import RecentArtifactsTable from "./RecentArtifactsTable";
 import { getWorkspaceDeliverables } from "../../services/scope.service";
 
-const WorkspaceDeliverablesTab = ({ workspaceId, artifacts = [], isLoading = false, onActionComplete, ...rest }) => {
+const WorkspaceDeliverablesTab = ({
+  workspaceId,
+  artifacts = [],
+  isLoading = false,
+  onActionComplete,
+  isReadOnly = false,
+  ...rest
+}) => {
   const [scope, setScope] = useState(null);
   const [loadError, setLoadError] = useState(false);
 
@@ -75,7 +83,7 @@ const WorkspaceDeliverablesTab = ({ workspaceId, artifacts = [], isLoading = fal
           )}
         </Box>
 
-        <ApprovedActionsPanel workspaceId={workspaceId} onActionComplete={onActionComplete} />
+        <ApprovedActionsPanel workspaceId={workspaceId} onActionComplete={onActionComplete} isReadOnly={isReadOnly} />
       </Grid>
 
       <RecentArtifactsTable

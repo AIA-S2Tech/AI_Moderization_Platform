@@ -18,6 +18,7 @@
 //   pageSize       : rows per page (default 10)
 //   selectable     : row checkboxes (default true)
 //   onAction       : (actionId) => void – header button, e.g. open the Upload modal
+//   isActionDisabled : disable the header button (out-of-scope workspace, S2-34)
 //   onRowAction    : (actionId, row) => void – a ⋮ menu item was picked
 //   onRowClick     : optional (row) => void
 //   onSelectionChange : optional (selectedIds) => void
@@ -96,6 +97,7 @@ const RepositoryPanel = ({
   pageSize = 10,
   selectable = true,
   onAction,
+  isActionDisabled = false,
   onRowAction,
   onRowClick,
   onSelectionChange,
@@ -258,6 +260,7 @@ const RepositoryPanel = ({
       size={compact ? "sm" : "md"}
       leftIcon={ActionIcon ? <ActionIcon /> : undefined}
       onClick={() => onAction && onAction(action.id)}
+      isDisabled={isActionDisabled}
     >
       {action.label}
     </Button>

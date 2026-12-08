@@ -61,6 +61,11 @@ def create_app():
 
     from app.dashboard.routes import dashboard_bp  # S2-17
     app.register_blueprint(dashboard_bp, url_prefix="/api/projects/<int:project_id>/dashboard")
+    from app.projects.routes import projects_bp  # S2-30
+    app.register_blueprint(projects_bp, url_prefix="/api/projects")
+
+    from app.projects.methodology_routes import methodology_bp  # S2-30
+    app.register_blueprint(methodology_bp, url_prefix="/api/methodology-versions")
 
     with app.app_context():
 

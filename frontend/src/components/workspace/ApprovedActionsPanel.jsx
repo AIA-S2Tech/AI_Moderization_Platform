@@ -9,6 +9,8 @@
 //
 // Props:
 //   workspaceId      : workspace key, e.g. "legacyDiscovery"
+//   isReadOnly       : the whole workspace is out of the project scope (S2-34) – every
+//                      action is disabled
 //   title            : section title (default "Approved Actions")
 //   onActionComplete : optional (artifact, action) => void – after a successful run,
 //                      e.g. reload Recent Artifacts
@@ -29,8 +31,9 @@ import { getWorkspaceDeliverables } from "../../services/scope.service";
 const titleColor = { navy: "navy.800", red: "red.500" };
 
 const outOfScopeText = (names) => `Out of scope – only used by ${names.join(", ")}, which is not in the project scope.`;
+const READ_ONLY_TEXT = "Out of scope – this workspace is not in the project scope.";
 
-const ApprovedActionsPanel = ({ workspaceId, title = "Approved Actions", onActionComplete, ...rest }) => {
+const ApprovedActionsPanel = ({ workspaceId, title = "Approved Actions", onActionComplete, isReadOnly = false, ...rest }) => {
   const config = getWorkspaceConfig(workspaceId);
   const toast = useAppToast();
   const [pendingAction, setPendingAction] = useState(null); // waiting for confirm
@@ -88,27 +91,28 @@ const ApprovedActionsPanel = ({ workspaceId, title = "Approved Actions", onActio
       <VStack as="ul" listStyleType="none" spacing={2} align="stretch" aria-label={title}>
         {config.actions.map((action) => {
           const usedOnlyBy = disabledActions?.[action.id];
+          const disabledText = isReadOnly ? READ_ONLY_TEXT : usedOnlyBy && outOfScopeText(usedOnlyBy);
           const item = (
             <ActionListItem
               icon={action.icon}
               label={action.label}
               tone={theme}
-              isDisabled={runningId !== null || Boolean(usedOnlyBy)}
+              isDisabled={runningId !== null || Boolean(disabledText)}
               // Ignore clicks until the scope is known (avoids running a disabled action).
-              onClick={() => disabledActions && setPendingAction(action)}
+              onClick={() => disabledActions && !disabledText && setPendingAction(action)}
             />
           );
           return (
             <Box as="li" key={action.id}>
-              {usedOnlyBy ? (
+              {disabledText ? (
                 <>
                   {/* The wrapper takes hover / keyboard focus – a disabled button gets neither. */}
-                  <Tooltip label={outOfScopeText(usedOnlyBy)} hasArrow placement="top">
+                  <Tooltip label={disabledText} hasArrow placement="top">
                     <Box tabIndex={0} borderRadius="xl" _focusVisible={{ outline: "none", boxShadow: "focus" }}>
                       {item}
                     </Box>
                   </Tooltip>
-                  <VisuallyHidden>{outOfScopeText(usedOnlyBy)}</VisuallyHidden>
+                  <VisuallyHidden>{disabledText}</VisuallyHidden>
                 </>
               ) : (
                 item
@@ -118,9 +122,12 @@ const ApprovedActionsPanel = ({ workspaceId, title = "Approved Actions", onActio
         })}
       </VStack>
 
-      <Text textStyle="caption" mt={3}>
-        Shared prerequisite actions remain available when needed by an in-scope deliverable.
-      </Text>
+      {/* Not shown read-only (S2-34): there every action is disabled. */}
+      {!isReadOnly && (
+        <Text textStyle="caption" mt={3}>
+          Shared prerequisite actions remain available when needed by an in-scope deliverable.
+        </Text>
+      )}
 
       <ConfirmDialog
         isOpen={Boolean(pendingAction)}

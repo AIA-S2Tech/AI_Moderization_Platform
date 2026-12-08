@@ -47,7 +47,7 @@ export const QUICK_ACCESS_ITEMS = [
     id: "settings",
     icon: FiSettings,
     title: "Project Settings",
-    subtitle: "Users, permissions, integrations",
+    subtitle: "Project scope and scope history", // S2-34
     path: ROUTES.ADMIN_SETTINGS,
   },
   // Project scope (S2-11): opens Screen 2 in change mode.
