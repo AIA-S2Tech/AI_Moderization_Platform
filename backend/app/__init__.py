@@ -56,6 +56,11 @@ def create_app():
     from app.scope.routes import scope_bp  # S2-27
     app.register_blueprint(scope_bp, url_prefix="/api/projects/<int:project_id>/scope")
 
+    from app.scope.workspace_routes import scope_workspaces_bp  # S2-31
+    app.register_blueprint(scope_workspaces_bp, url_prefix="/api/projects/<int:project_id>/workspaces")
+
+    from app.dashboard.routes import dashboard_bp  # S2-17
+    app.register_blueprint(dashboard_bp, url_prefix="/api/projects/<int:project_id>/dashboard")
     from app.projects.routes import projects_bp  # S2-30
     app.register_blueprint(projects_bp, url_prefix="/api/projects")
 
@@ -71,6 +76,7 @@ def create_app():
         from app.workspaces import models as workspace_models  # noqa: F401  (S2-16: sme_tasks, issues)
         from app.repositories import models as repository_models  # noqa: F401  (T-32)
         from app.scope import models as scope_models  # noqa: F401  (S2-25)
+        from app.dashboard import models as dashboard_models  # noqa: F401  (S2-17: project_capabilities, project_metrics)
 
         # Import your other model modules here.
         # Example:
