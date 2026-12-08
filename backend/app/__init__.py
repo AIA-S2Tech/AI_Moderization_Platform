@@ -56,6 +56,12 @@ def create_app():
     from app.scope.routes import scope_bp  # S2-27
     app.register_blueprint(scope_bp, url_prefix="/api/projects/<int:project_id>/scope")
 
+    from app.projects.routes import projects_bp  # S2-30
+    app.register_blueprint(projects_bp, url_prefix="/api/projects")
+
+    from app.projects.methodology_routes import methodology_bp  # S2-30
+    app.register_blueprint(methodology_bp, url_prefix="/api/methodology-versions")
+
     with app.app_context():
 
         # Import ALL model modules here.
