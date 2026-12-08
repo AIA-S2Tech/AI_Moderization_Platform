@@ -30,6 +30,8 @@ import PromptLibraryPage from "../pages/prompts/PromptLibraryPage";
 import LegacyDiscoveryWorkspacePage from "../pages/workspaces/LegacyDiscoveryWorkspacePage";
 import CreateProjectPage from "../pages/projects/CreateProjectPage";
 import ProjectReviewPage from "../pages/projects/ProjectReviewPage";
+import ProjectsPage from "../pages/projects/ProjectsPage";
+import ProjectSettingsPage from "../pages/projects/ProjectSettingsPage";
 
 // Real page components are registered here as they land; anything not listed
 // renders the PlaceholderPage with the title from config/routes.js.
@@ -53,6 +55,8 @@ const PAGE_COMPONENTS = {
   [ROUTES.LEGACY_DISCOVERY]: LegacyDiscoveryWorkspacePage, // T-21
   [ROUTES.PROJECT_NEW]: CreateProjectPage, // S2-07
   [ROUTES.PROJECT_NEW_REVIEW]: ProjectReviewPage, // S2-12 – setup step 3
+  [ROUTES.PROJECTS]: ProjectsPage, // S2-34 – Projects › Create project
+  [ROUTES.ADMIN_SETTINGS]: ProjectSettingsPage, // S2-34 – Project Settings › Scope / Scope History
 };
 
 const Private = ({ children }) => <ProtectedRoute>{children}</ProtectedRoute>;
