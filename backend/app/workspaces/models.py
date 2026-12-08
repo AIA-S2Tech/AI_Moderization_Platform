@@ -1,20 +1,26 @@
 # Workspace models (S2-16), shared - the dashboard (S2-17) imports them for its counts:
 #
-#   sme_tasks  – questions and validation tasks for subject-matter experts
-#   issues     – issues, assumptions, risks, evidence gaps and conflicting evidence
+#   sme_tasks           – questions and validation tasks for subject-matter experts
+#   issues              – issues, assumptions, risks, evidence gaps and conflicting evidence
+#   action_runs         – each time someone runs an approved action (Run Action)
+#   capability_metrics  – workspace summary numbers produced by AI work (e.g. 1,248 rules extracted)
 #
 # The tables come from the team lead's Database Design v2 script
 # (s2tech_schema_FOR_ALEMBIC_57tables_postgresql.sql), run on each database by hand -
 # there is no migration for them in the repo. Keep these classes in step with that script.
 # updated_at is kept current by the set_updated_at() trigger in the script.
 #
-# artifact_id and evidence_id point to artifacts / evidence_items (app/repositories/
-# models.py). The database enforces those foreign keys; they are plain columns here so
-# this module does not depend on the repositories module.
+# artifact_id, evidence_id and action_runs.output_artifact_id point to artifacts /
+# evidence_items (app/repositories/models.py). The database enforces those foreign keys;
+# they are plain columns here so this module does not depend on the repositories module.
+# The same goes for the action_runs columns added by the Prompt Management part of the
+# script (scope version, prompt baseline / version, AI provider / model, artifact version).
 #
 # Counting open items, e.g. Quick Access "SME Tasks" / "Issues & Assumptions":
 #   SmeTask.query.filter(SmeTask.project_id == pid, SmeTask.status.in_(OPEN_SME_TASK_STATUSES)).count()
 #   Issue.query.filter(Issue.project_id == pid, Issue.status.in_(OPEN_ISSUE_STATUSES)).count()
+
+from sqlalchemy.dialects.postgresql import JSONB
 
 from extensions import db
 from app.core.models import _created_at, _in_list, _updated_at
@@ -28,6 +34,12 @@ ISSUE_TYPES = ("ISSUE", "ASSUMPTION", "RISK", "EVIDENCE_GAP", "CONFLICTING_EVIDE
 ISSUE_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 ISSUE_STATUSES = ("OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED")
 OPEN_ISSUE_STATUSES = ("OPEN", "IN_PROGRESS")         # not resolved or closed yet
+
+ACTION_RUN_STATUSES = ("QUEUED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED", "BLOCKED")
+ACTION_RUN_KINDS = ("TEST", "PRODUCTION")                 # a test run does not authorize production use
+ACTION_RUN_REVIEW_STATUSES = ("NOT_REVIEWED", "IN_REVIEW", "VALIDATED", "REJECTED")
+METRIC_UNITS = ("PERCENT", "COUNT", "HOURS", "USD", "TEXT")
+METRIC_TONES = ("DEFAULT", "RED", "AMBER", "GREEN")
 
 
 class SmeTask(db.Model):
@@ -95,4 +107,86 @@ class Issue(db.Model):
         db.CheckConstraint(_in_list("status", ISSUE_STATUSES), name="ck_issues_status"),
         db.Index("ix_issues_project_id_issue_type_status", "project_id", "issue_type", "status"),
         db.Index("ix_issues_project_id_capability_id_status", "project_id", "capability_id", "status"),
+    )
+
+
+class ActionRun(db.Model):
+    __tablename__ = "action_runs"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    project_id = db.Column(db.BigInteger, db.ForeignKey("projects.id"), nullable=False)
+    capability_action_id = db.Column(db.BigInteger, db.ForeignKey("capability_actions.id"), nullable=False)
+    status = db.Column(db.String(20), nullable=False, server_default="QUEUED")
+    input_params = db.Column(JSONB)                                # evidence ids and options sent to the AI
+    output_artifact_id = db.Column(db.BigInteger)                  # FK artifacts.id (in the DB)
+    error_message = db.Column(db.Text)
+    ai_model = db.Column(db.String(100))
+    tokens_used = db.Column(db.Integer)
+    cost_usd = db.Column(db.Numeric(10, 4))                        # feeds AI Processing (Est. Cost)
+    requested_by = db.Column(db.BigInteger, db.ForeignKey("users.id"), nullable=False)
+    requested_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
+    started_at = db.Column(db.DateTime(timezone=True))
+    completed_at = db.Column(db.DateTime(timezone=True))
+
+    # Added by the Prompt Management part of the script.
+    run_kind = db.Column(db.String(12), nullable=False, server_default="PRODUCTION")
+    scope_version_id = db.Column(db.BigInteger)                    # FK project_scope_versions.id – scope in force when run
+    prompt_baseline_id = db.Column(db.BigInteger)                  # FK project_prompt_baselines.id
+    prompt_version_id = db.Column(db.BigInteger)                   # FK prompt_versions.id – exact prompt version used
+    effective_instructions = db.Column(db.Text)                    # final text sent, after parameters
+    effective_instructions_hash = db.Column(db.CHAR(64))
+    ai_provider_id = db.Column(db.BigInteger)                      # FK ai_providers.id
+    ai_model_id = db.Column(db.BigInteger)                         # FK ai_models.id
+    model_settings = db.Column(JSONB)                              # temperature, max tokens …
+    tools_enabled = db.Column(JSONB)
+    web_access_allowed = db.Column(db.Boolean, nullable=False, server_default=db.false())
+    precheck_result = db.Column(JSONB)                             # scope, eligible prompt and inputs checks
+    parent_run_id = db.Column(db.BigInteger, db.ForeignKey("action_runs.id"))   # run this one repeats
+    rerun_reason = db.Column(db.String(500))
+    input_tokens = db.Column(db.Integer)
+    output_tokens = db.Column(db.Integer)
+    duration_ms = db.Column(db.Integer)
+    output_artifact_version_id = db.Column(db.BigInteger)          # FK artifact_versions.id
+    review_status = db.Column(db.String(15), nullable=False, server_default="NOT_REVIEWED")
+    reviewed_by = db.Column(db.BigInteger, db.ForeignKey("users.id"))
+    reviewed_at = db.Column(db.DateTime(timezone=True))
+    review_notes = db.Column(db.Text)
+
+    action = db.relationship("CapabilityAction")
+
+    __table_args__ = (
+        db.CheckConstraint(_in_list("status", ACTION_RUN_STATUSES), name="ck_action_runs_status"),
+        db.CheckConstraint(_in_list("run_kind", ACTION_RUN_KINDS), name="ck_action_runs_kind"),
+        db.CheckConstraint(_in_list("review_status", ACTION_RUN_REVIEW_STATUSES), name="ck_action_runs_review"),
+        db.CheckConstraint("parent_run_id IS NULL OR parent_run_id <> id", name="ck_action_runs_parent"),
+        db.Index("ix_action_runs_project_id_requested_at", "project_id", "requested_at"),
+        db.Index("ix_action_runs_status", "status"),
+        db.Index("ix_action_runs_prompt_version", "prompt_version_id"),
+        db.Index("ix_action_runs_parent", "parent_run_id"),
+    )
+
+
+class CapabilityMetric(db.Model):
+    """One summary number of a workspace, e.g. RULES_EXTRACTED = 1248 (shown as rulesExtracted)."""
+
+    __tablename__ = "capability_metrics"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    project_id = db.Column(db.BigInteger, db.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    capability_id = db.Column(db.BigInteger, db.ForeignKey("capabilities.id"), nullable=False)
+    metric_key = db.Column(db.String(60), nullable=False)          # e.g. RULES_EXTRACTED
+    value_numeric = db.Column(db.Numeric(14, 2))
+    value_text = db.Column(db.String(100))                         # e.g. Fair
+    unit = db.Column(db.String(10), nullable=False)
+    tone = db.Column(db.String(10), nullable=False, server_default="DEFAULT")   # colour of the value
+    as_of = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
+    updated_by = db.Column(db.BigInteger, db.ForeignKey("users.id"))
+
+    __table_args__ = (
+        db.CheckConstraint(_in_list("unit", METRIC_UNITS), name="ck_capability_metrics_unit"),
+        db.CheckConstraint(_in_list("tone", METRIC_TONES), name="ck_capability_metrics_tone"),
+        db.UniqueConstraint(
+            "project_id", "capability_id", "metric_key",
+            name="uq_capability_metrics_project_id_capability_id_metric_key",
+        ),
     )
