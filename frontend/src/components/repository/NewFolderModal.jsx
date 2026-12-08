@@ -11,13 +11,14 @@ import Button from "../common/Button";
 import Modal from "../common/Modal";
 import { useAppToast } from "../common/Toast";
 import { CAPABILITY_OPTIONS, REPOSITORY_KEYS } from "../../config/repositories";
-import { addRepositoryItem, getRepositoryItems } from "../../services/repository.service";
+import { addRepositoryItem } from "../../services/repository.service";
 
 const FORM_ID = "new-folder-form";
 const EMPTY_FORM = { name: "", capability: "" };
 
 // "+ New Folder" pop-up of the Working/Generated Artifact Repository.
-// Name + capability → checks → repository service → toast. e.g.
+// Name + capability → checks → repository service (folder API) → toast.
+// The API rejects a name already used by another folder (409). e.g.
 // <NewFolderModal isOpen={isOpen} onClose={onClose} onCreated={reloadItems} />
 const NewFolderModal = ({ isOpen, onClose, onCreated }) => {
   const toast = useAppToast();
@@ -52,23 +53,17 @@ const NewFolderModal = ({ isOpen, onClose, onCreated }) => {
 
     setIsSaving(true);
     try {
-      const items = await getRepositoryItems(REPOSITORY_KEYS.ARTIFACTS);
-      if (items.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
-        setErrors({ name: "A folder or artifact with this name already exists" });
-        return;
-      }
-
-      const folder = await addRepositoryItem(REPOSITORY_KEYS.ARTIFACTS, {
-        name,
-        fileType: "folder",
-        capability: form.capability,
-        lastUpdated: new Date().toISOString().slice(0, 10),
-      });
+      const folder = await addRepositoryItem(REPOSITORY_KEYS.ARTIFACTS, { name, capability: form.capability });
       toast.success(`Folder "${folder.name}" created`);
       onCreated?.(folder);
       onClose();
-    } catch {
-      toast.error("Could not create the folder. Please try again.");
+    } catch (err) {
+      // 400 / 409: show the API's message under the field it is about.
+      const fieldErrors = Object.fromEntries(
+        Object.entries(err.details || {}).map(([field, messages]) => [field, messages[0]])
+      );
+      if (fieldErrors.name || fieldErrors.capability) setErrors(fieldErrors);
+      else toast.error("Could not create the folder. Please try again.");
     } finally {
       setIsSaving(false);
     }

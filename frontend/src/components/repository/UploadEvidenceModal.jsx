@@ -38,11 +38,9 @@ const SelectField = ({ name, label, placeholder, options, value, error, onChange
   </FormControl>
 );
 
-const toOptions = (list) => list.map((item) => ({ value: item, label: item }));
-
 // "+ Upload Evidence" pop-up of the Evidence Repository.
-// Files (FileUpload) + metadata → checks → repository service → toast. The same
-// metadata is saved for every file in one upload. e.g.
+// Files (FileUpload) + metadata → checks → repository service (upload API) → toast.
+// Each file is uploaded on its own with the same metadata. e.g.
 // <UploadEvidenceModal isOpen={isOpen} onClose={onClose} onUploaded={reloadList} />
 const UploadEvidenceModal = ({ isOpen, onClose, onUploaded }) => {
   const { types, sources, classifications } = EVIDENCE_OPTIONS;
@@ -93,20 +91,18 @@ const UploadEvidenceModal = ({ isOpen, onClose, onUploaded }) => {
       return;
     }
 
-    const today = new Date().toISOString().slice(0, 10);
     setIsSaving(true);
     try {
-      // One item per file; each bar fills when its file is saved.
+      // One request per file; each bar fills when its file is saved.
       for (const file of files) {
         setProgress((prev) => ({ ...prev, [file.name]: 10 }));
         await addRepositoryItem(REPOSITORY_KEYS.EVIDENCE, {
-          name: file.name,
+          file,
           type: form.type,
           source: form.source,
           classification: form.classification,
           version: form.version.trim(),
           capability: form.capability,
-          dateAdded: today,
         });
         setProgress((prev) => ({ ...prev, [file.name]: 100 }));
       }
@@ -115,8 +111,10 @@ const UploadEvidenceModal = ({ isOpen, onClose, onUploaded }) => {
       );
       onUploaded?.();
       onClose();
-    } catch {
-      toast.error("Upload failed. Please try again.");
+    } catch (err) {
+      // e.g. "File type not allowed" – the API's message for the field that failed.
+      const reason = Object.values(err.details || {}).flat()[0] || err.message;
+      toast.error(`Upload failed: ${reason}`);
     } finally {
       setIsSaving(false);
     }
@@ -154,7 +152,7 @@ const UploadEvidenceModal = ({ isOpen, onClose, onUploaded }) => {
             name="type"
             label="Evidence type"
             placeholder="Select type"
-            options={toOptions(types)}
+            options={types}
             value={form.type}
             error={errors.type}
             onChange={handleChange}
@@ -163,7 +161,7 @@ const UploadEvidenceModal = ({ isOpen, onClose, onUploaded }) => {
             name="source"
             label="Source"
             placeholder="Select source"
-            options={toOptions(sources)}
+            options={sources}
             value={form.source}
             error={errors.source}
             onChange={handleChange}
@@ -172,7 +170,7 @@ const UploadEvidenceModal = ({ isOpen, onClose, onUploaded }) => {
             name="classification"
             label="Classification"
             placeholder="Select classification"
-            options={toOptions(classifications)}
+            options={classifications}
             value={form.classification}
             error={errors.classification}
             onChange={handleChange}

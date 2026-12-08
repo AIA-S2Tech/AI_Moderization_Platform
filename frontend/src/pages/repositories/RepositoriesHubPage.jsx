@@ -7,8 +7,10 @@ import RepositoryInfoSection from "../../components/repository/RepositoryInfoSec
 import UploadEvidenceModal from "../../components/repository/UploadEvidenceModal";
 import NewFolderModal from "../../components/repository/NewFolderModal";
 import AddCertifiedItemModal from "../../components/repository/AddCertifiedItemModal";
+import { useAppToast } from "../../components/common/Toast";
 import { REPOSITORY_KEYS, getRepositoryConfig } from "../../config/repositories";
 import { REPOSITORY_HUB } from "../../config/repositoryInfo";
+import { changeArtifactStatus, downloadEvidence } from "../../services/repository.service";
 
 // Left to right, as in the mockup: evidence → working artifacts → certified knowledge.
 const HUB_ORDER = [REPOSITORY_KEYS.EVIDENCE, REPOSITORY_KEYS.ARTIFACTS, REPOSITORY_KEYS.CERTIFIED];
@@ -37,6 +39,30 @@ const RepositoriesHubPage = () => {
   const [openFor, setOpenFor] = useState(null);
   // One counter per repository, so only the changed list reloads.
   const [refreshKeys, setRefreshKeys] = useState({});
+  const toast = useAppToast();
+
+  // ⋮ Download in the evidence panel: the stored original file.
+  const handleEvidenceRowAction = (actionId, row) => {
+    if (actionId !== "download") return;
+    downloadEvidence(row).catch((err) => toast.error(`Download failed: ${err.message}`));
+  };
+
+  // ⋮ Submit for Review in the artifact panel: Generated → In Review, then reload that list.
+  const handleArtifactRowAction = (actionId, row) => {
+    if (actionId !== "submit-review") return;
+    changeArtifactStatus(row.id, "IN_REVIEW")
+      .then((artifact) => {
+        toast.success(`"${artifact.name}" submitted for review`);
+        refresh(REPOSITORY_KEYS.ARTIFACTS);
+      })
+      .catch((err) => toast.error(`Could not submit for review: ${err.message}`));
+  };
+
+  // ⋮ menu handler of each panel (certified has none yet).
+  const ROW_ACTIONS = {
+    [REPOSITORY_KEYS.EVIDENCE]: handleEvidenceRowAction,
+    [REPOSITORY_KEYS.ARTIFACTS]: handleArtifactRowAction,
+  };
 
   const openModal = (actionId) => {
     const repositoryKey = ACTION_TO_REPOSITORY[actionId];
@@ -86,6 +112,7 @@ const RepositoriesHubPage = () => {
                   compact
                   linkTitle
                   onAction={openModal}
+                  onRowAction={ROW_ACTIONS[key]}
                   refreshKey={refreshKeys[key]}
                   h="100%"
                 />
