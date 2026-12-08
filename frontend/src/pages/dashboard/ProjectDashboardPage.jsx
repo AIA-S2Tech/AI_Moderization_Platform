@@ -4,9 +4,10 @@
 //   Project Dashboard (left) | Methodology Workspaces (centre) | Quick Access (right)
 //   Project Repositories (bottom, full width)
 // 3 columns from 1024px (theme `lg`), 1 column below.
-// Data: dashboard.service (summary) + workspace.service (the 5 capabilities)
-//       + scope.service getProjectProgress (S2-11: configured scope – in-scope
-//       progress per workspace, Project Progress card, out-of-scope rows disabled).
+// Data: dashboard.service getDashboardSummary() – one call to the dashboard API (S2-18):
+//       summary, the 5 capabilities (workspaces) and the configured scope (progress,
+//       S2-11: in-scope progress per workspace, Project Progress card, out-of-scope
+//       rows disabled).
 
 import React, { useEffect, useState } from "react";
 import { Box, Grid, Stack } from "@chakra-ui/react";
@@ -19,19 +20,17 @@ import QuickAccessPanel from "../../components/dashboard/QuickAccessPanel";
 import RepositorySummaryPanel from "../../components/dashboard/RepositorySummaryPanel";
 import ProjectProgressCard from "../../components/dashboard/ProjectProgressCard";
 import { getDashboardSummary } from "../../services/dashboard.service";
-import { getWorkspaces } from "../../services/workspace.service";
-import { getProjectProgress } from "../../services/scope.service";
 
 const ProjectDashboardPage = () => {
-  const [data, setData] = useState(null); // { summary, workspaces, progress }
+  const [data, setData] = useState(null); // getDashboardSummary() result
   const [loadError, setLoadError] = useState(null);
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     let isCurrent = true; // ignore a response that arrives after leaving the page
     setLoadError(null);
-    Promise.all([getDashboardSummary(), getWorkspaces(), getProjectProgress()])
-      .then(([summary, workspaces, progress]) => isCurrent && setData({ summary, workspaces, progress }))
+    getDashboardSummary()
+      .then((summary) => isCurrent && setData(summary))
       .catch((err) => isCurrent && setLoadError(err));
     return () => {
       isCurrent = false;
@@ -39,8 +38,8 @@ const ProjectDashboardPage = () => {
   }, [reloadCount]);
 
   const isLoading = !data && !loadError;
-  const summary = data ? data.summary : {};
-  const workspaces = data ? data.workspaces : [];
+  const summary = data || {};
+  const workspaces = summary.workspaces || [];
 
   return (
     <Box>

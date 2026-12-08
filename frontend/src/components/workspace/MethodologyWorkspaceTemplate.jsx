@@ -11,7 +11,8 @@
 // bookmarked URL) but read-only (S2-34): a banner, approved actions and the upload /
 // new folder buttons disabled. Existing artifacts and evidence stay visible.
 // It takes only a capability id – titles, theme, actions, stats and tabs come from
-// config/workspaces.js and the numbers from services/workspace.service.js.
+// config/workspaces.js and the numbers from services/workspace.service.js (workspace
+// API, S2-18 – including whether it is out of scope and which actions are disabled).
 // No capability-specific code in here: a workspace page is just
 //   <MethodologyWorkspaceTemplate workspaceId="legacyDiscovery" />
 //
@@ -46,7 +47,6 @@ import RecentArtifactsTable from "./RecentArtifactsTable";
 import SummaryStatsRow from "./SummaryStatsRow";
 import { DEFAULT_WORKSPACE_TAB, WORKSPACE_TABS, getWorkspaceConfig } from "../../config/workspaces";
 import { getWorkspace } from "../../services/workspace.service";
-import { getWorkspaceDeliverables } from "../../services/scope.service";
 import { ROUTES } from "../../config/routes";
 
 const MethodologyWorkspaceTemplate = ({
@@ -76,25 +76,6 @@ const MethodologyWorkspaceTemplate = ({
     };
   }, [config, workspaceId, reloadCount]);
 
-  // ── Project scope (S2-34): out of scope → read-only ──────────────────
-  // { workspaceId, isOutOfScope } – kept with its workspace id so a slow response for
-  // the previous workspace is never applied to this one.
-  const [scope, setScope] = useState(null);
-
-  useEffect(() => {
-    if (!config) return undefined;
-    let isCurrent = true;
-    getWorkspaceDeliverables(workspaceId)
-      .then((s) => isCurrent && setScope({ workspaceId, isOutOfScope: s.total > 0 && s.inScopeCount === 0 }))
-      // Without scope data the workspace stays editable – the API still checks scope.
-      .catch(() => isCurrent && setScope({ workspaceId, isOutOfScope: false }));
-    return () => {
-      isCurrent = false;
-    };
-  }, [config, workspaceId]);
-
-  const isReadOnly = Boolean(scope && scope.workspaceId === workspaceId && scope.isOutOfScope);
-
   // After an approved action runs: reload quietly (the current data stays on screen
   // until the new data arrives) so Recent Artifacts shows the new artifact.
   const reload = useCallback(() => setReloadCount((n) => n + 1), []);
@@ -119,6 +100,11 @@ const MethodologyWorkspaceTemplate = ({
   const data = workspace && workspace.id === workspaceId ? workspace : null;
   const showLoading = !data && !loadError;
 
+  // Project scope (S2-34): out of scope → read-only. Until the data is here nothing can
+  // run (disabledActions null) – the API still checks the scope on run.
+  const isReadOnly = Boolean(data && data.isOutOfScope);
+  const disabledActions = data ? data.disabledActions || {} : null;
+
   // ── Tab content, by tab type (config/workspaces.js WORKSPACE_TABS) ───
   const renderTab = (tab) => {
     switch (tab.type) {
@@ -138,6 +124,7 @@ const MethodologyWorkspaceTemplate = ({
               isLoading={showLoading}
               onActionComplete={reload}
               isReadOnly={isReadOnly}
+              disabledActions={disabledActions}
             />
           </Box>
         );
@@ -146,7 +133,12 @@ const MethodologyWorkspaceTemplate = ({
         return (
           <>
             <Grid templateColumns={{ base: "1fr", lg: "minmax(260px, 1fr) 2fr" }} gap={6} p="cardPadding">
-              <ApprovedActionsPanel workspaceId={workspaceId} onActionComplete={reload} isReadOnly={isReadOnly} />
+              <ApprovedActionsPanel
+                workspaceId={workspaceId}
+                onActionComplete={reload}
+                isReadOnly={isReadOnly}
+                disabledActions={disabledActions}
+              />
               <RecentArtifactsTable
                 artifacts={data ? data.recentArtifacts : []}
                 isLoading={showLoading}

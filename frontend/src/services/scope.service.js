@@ -2,6 +2,7 @@
 // The only way the scope screens get or change project / scope data. Returns mock
 // data for now (mocks/scope.js); S2-20 swaps each body for the scope APIs (S2-27,
 // S2-30, S2-31, S2-33). Function names, arguments and returned shapes stay the same.
+// Already on the API (S2-18): getWorkspaceDeliverables (workspace Deliverables tab).
 //
 // Every function is async (returns a Promise), exactly like the real API will be.
 
@@ -21,6 +22,8 @@ import {
   getDeliverablesByCapability,
 } from "../config/methodology";
 import { todayDate } from "../utils/date";
+import { toCapabilityCode, toStatusLabel } from "../utils/apiFormat";
+import { USE_MOCKS, apiGet, projectPath } from "./apiClient";
 
 // Small delay so loading states are visible and behave like a real request.
 const MOCK_DELAY_MS = 300;
@@ -214,15 +217,34 @@ export const checkScopeDependencies = async (deliverableIds, { isNewProject = fa
 // ── Progress (concepts 3 & 4) ──────────────────────────────────────────
 
 /**
- * One workspace's deliverables: in scope with status, or out of scope (concept 4),
- * plus which approved actions the scope allows.
+ * One workspace's deliverables: in scope with status, or out of scope (concept 4).
+ * API: GET /api/projects/:projectId/workspaces/:capabilityCode/deliverables (S2-31).
+ * @param {string} capability – workspace key, e.g. "modernizationAssessment"
+ * @returns {Promise<{ capability, scopeVersion, inScopeCount, total,
+ *                     deliverables: [{ id, name, inScope, status }] }>}
+ *   status: "Not Started" | "In Progress" | "Complete", "Out of Scope" when out of scope.
+ * Mock data only (REACT_APP_USE_MOCKS=true) also has the approved actions the scope allows,
+ * used by the mock workspace service; with the API they come from the workspace API:
  *   enabledActionIds : actions used by at least one in-scope deliverable
  *   disabledActions  : actions ONLY out-of-scope deliverables use (S2-14) –
- *                      [{ actionId, deliverables: [name] }]. Shared prerequisite actions
- *                      stay enabled; actions no deliverable uses are never restricted.
- * @param {string} capability – workspace key, e.g. "modernizationAssessment"
+ *                      [{ actionId, deliverables: [name] }]
  */
 export const getWorkspaceDeliverables = async (capability) => {
+  if (!USE_MOCKS) {
+    const data = await apiGet(projectPath(`/workspaces/${encodeURIComponent(toCapabilityCode(capability))}/deliverables`));
+    return {
+      capability,
+      scopeVersion: data.scopeVersion,
+      inScopeCount: data.inScopeCount,
+      total: data.total,
+      deliverables: data.deliverables.map((d) => ({
+        id: d.id,
+        name: d.name,
+        inScope: d.inScope,
+        status: d.inScope ? toStatusLabel(d.status) : "Out of Scope",
+      })),
+    };
+  }
   const inScope = new Set(activeVersion()?.deliverableIds || []);
   const deliverables = DELIVERABLES.filter((d) => d.capability === capability).map((d) => ({
     id: d.id,
