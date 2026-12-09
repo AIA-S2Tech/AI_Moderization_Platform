@@ -19,7 +19,7 @@ import Modal from "../common/Modal";
 import { useAppToast } from "../common/Toast";
 import { CERTIFICATION_OPTIONS } from "../../config/certification";
 import { REPOSITORY_KEYS } from "../../config/repositories";
-import { addRepositoryItem, getRepositoryItems } from "../../services/repository.service";
+import { addRepositoryItem, getApprovers, getRepositoryItems } from "../../services/repository.service";
 
 const FORM_ID = "add-certified-item-form";
 const EMPTY_FORM = {
@@ -36,7 +36,9 @@ const labelProps = { fontWeight: "bold", color: "text.primary" };
 
 // "+ Add Certified Item" pop-up of the Certified Knowledge Repository.
 // Pick an artifact that is Ready for Certification, add version, approver,
-// certified date, type and the source evidence it came from (traceability). e.g.
+// certified date, type and the source evidence it came from (traceability).
+// Approvers are the project's lead / SME / approver members. Certifying moves the
+// artifact into the Certified Knowledge Repository. e.g.
 // <AddCertifiedItemModal isOpen={isOpen} onClose={onClose} onCreated={reloadItems} />
 const AddCertifiedItemModal = ({ isOpen, onClose, onCreated }) => {
   const { readyStatus, types } = CERTIFICATION_OPTIONS;
@@ -60,13 +62,13 @@ const AddCertifiedItemModal = ({ isOpen, onClose, onCreated }) => {
     Promise.all([
       getRepositoryItems(REPOSITORY_KEYS.ARTIFACTS),
       getRepositoryItems(REPOSITORY_KEYS.EVIDENCE),
-      getRepositoryItems(REPOSITORY_KEYS.CERTIFIED),
+      getApprovers(),
     ])
-      .then(([artifactItems, evidenceItems, certifiedItems]) => {
+      .then(([artifactItems, evidenceItems, approverList]) => {
         if (!isCurrent) return;
         setArtifacts(artifactItems.filter((item) => item.status === readyStatus));
         setEvidence(evidenceItems);
-        setApprovers([...new Set(certifiedItems.map((item) => item.approver).filter(Boolean))].sort());
+        setApprovers(approverList);
       })
       .catch(() => isCurrent && toast.error("Could not load the form data."))
       .finally(() => isCurrent && setIsLoading(false));
@@ -102,24 +104,23 @@ const AddCertifiedItemModal = ({ isOpen, onClose, onCreated }) => {
       return;
     }
 
-    const artifact = artifacts.find((item) => item.id === form.artifactId);
     setIsSaving(true);
     try {
+      // Select values are text; the API takes numeric ids.
       const item = await addRepositoryItem(REPOSITORY_KEYS.CERTIFIED, {
-        name: artifact.name,
-        fileType: artifact.fileType,
-        capability: artifact.capability,
-        type: form.type,
+        artifactId: Number(form.artifactId),
         version: form.version.trim(),
+        approverId: Number(form.approver),
         certifiedDate: form.certifiedDate,
-        approver: form.approver,
-        sourceEvidenceIds: form.evidenceIds,
+        type: form.type,
+        evidenceIds: form.evidenceIds.map(Number),
       });
       toast.success(`"${item.name}" certified`);
       onCreated?.(item);
       onClose();
-    } catch {
-      toast.error("Could not certify the item. Please try again.");
+    } catch (err) {
+      const reason = Object.values(err.details || {}).flat()[0] || err.message;
+      toast.error(`Could not certify the item: ${reason}`);
     } finally {
       setIsSaving(false);
     }
@@ -182,9 +183,9 @@ const AddCertifiedItemModal = ({ isOpen, onClose, onCreated }) => {
             isDisabled={isLoading}
             {...fieldProps}
           >
-            {approvers.map((name) => (
-              <option key={name} value={name}>
-                {name}
+            {approvers.map((approver) => (
+              <option key={approver.id} value={approver.id}>
+                {approver.name}
               </option>
             ))}
           </Select>
@@ -232,7 +233,7 @@ const AddCertifiedItemModal = ({ isOpen, onClose, onCreated }) => {
                 onChange={(ids) => setField("evidenceIds", ids)}
               >
                 {evidence.map((item) => (
-                  <MenuItemOption key={item.id} value={item.id} fontSize="sm" color="text.primary">
+                  <MenuItemOption key={item.id} value={String(item.id)} fontSize="sm" color="text.primary">
                     {item.name}
                   </MenuItemOption>
                 ))}
@@ -246,8 +247,8 @@ const AddCertifiedItemModal = ({ isOpen, onClose, onCreated }) => {
           <FormLabel {...labelProps}>Type</FormLabel>
           <Select name="type" value={form.type} onChange={handleChange} placeholder="Select type" {...fieldProps}>
             {types.map((type) => (
-              <option key={type} value={type}>
-                {type}
+              <option key={type.value} value={type.value}>
+                {type.label}
               </option>
             ))}
           </Select>

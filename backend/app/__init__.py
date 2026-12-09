@@ -53,6 +53,12 @@ def create_app():
     from app.repositories.evidence_routes import evidence_bp  # T-33
     app.register_blueprint(evidence_bp, url_prefix="/api/projects/<int:project_id>/evidence")
 
+    from app.repositories.artifact_routes import artifacts_bp  # S2-32: /artifacts, /artifact-folders
+    app.register_blueprint(artifacts_bp, url_prefix="/api/projects/<int:project_id>")
+
+    from app.repositories.certified_routes import certified_bp  # S2-32
+    app.register_blueprint(certified_bp, url_prefix="/api/projects/<int:project_id>/certified-items")
+
     from app.scope.routes import scope_bp  # S2-27
     app.register_blueprint(scope_bp, url_prefix="/api/projects/<int:project_id>/scope")
 
