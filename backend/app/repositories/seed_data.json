@@ -1,0 +1,647 @@
+{
+  "_comment": "Seed rows for the 3 repositories (Database Design v2 tables). Same items as the frontend mock data (frontend/src/mocks/repositories.js), which match the Project Repositories mockup, stored as codes (lookup_values / capabilities.code). `key` links certified items to their source evidence. Owners and approvers in the mock are display names; the seed uses the --user-id user for them.",
+  "evidence": [
+    {
+      "key": "ev-001",
+      "name": "MMIS_COBOL_Source.zip",
+      "type": "SOURCE_CODE",
+      "source": "CLIENT",
+      "classification": "CONFIDENTIAL",
+      "version": "v1.0",
+      "status": "VALIDATED",
+      "capability": "legacy-discovery",
+      "date_added": "2024-10-14"
+    },
+    {
+      "key": "ev-002",
+      "name": "JCL_Procedures.pdf",
+      "type": "DOCUMENT",
+      "source": "CLIENT",
+      "classification": "CONFIDENTIAL",
+      "version": "v1.0",
+      "status": "VALIDATED",
+      "capability": "legacy-discovery",
+      "date_added": "2024-10-14"
+    },
+    {
+      "key": "ev-003",
+      "name": "System Architecture.docx",
+      "type": "ARCHITECTURE",
+      "source": "CLIENT",
+      "classification": "INTERNAL",
+      "version": "v2.1",
+      "status": "VALIDATED",
+      "capability": "legacy-discovery",
+      "date_added": "2024-10-12"
+    },
+    {
+      "key": "ev-004",
+      "name": "Business Requirements.docx",
+      "type": "REQUIREMENTS",
+      "source": "CLIENT",
+      "classification": "INTERNAL",
+      "version": "v1.3",
+      "status": "VALIDATED",
+      "capability": "business-rule-intelligence",
+      "date_added": "2024-10-10"
+    },
+    {
+      "key": "ev-005",
+      "name": "Data Model ERD.vsdx",
+      "type": "DATA_MODEL",
+      "source": "CLIENT",
+      "classification": "INTERNAL",
+      "version": "v1.0",
+      "status": "VALIDATED",
+      "capability": "legacy-discovery",
+      "date_added": "2024-10-10"
+    },
+    {
+      "key": "ev-006",
+      "name": "Operations Manual.pdf",
+      "type": "PROCEDURE",
+      "source": "CLIENT",
+      "classification": "INTERNAL",
+      "version": "v4.0",
+      "status": "VALIDATED",
+      "capability": "legacy-discovery",
+      "date_added": "2024-10-08"
+    },
+    {
+      "key": "ev-007",
+      "name": "Interface Control Doc.pdf",
+      "type": "INTERFACE",
+      "source": "CLIENT",
+      "classification": "CONFIDENTIAL",
+      "version": "v1.2",
+      "status": "VALIDATED",
+      "capability": "modernization-assessment",
+      "date_added": "2024-10-08"
+    },
+    {
+      "key": "ev-008",
+      "name": "Test Cases.xlsx",
+      "type": "TEST",
+      "source": "CLIENT",
+      "classification": "INTERNAL",
+      "version": "v1.0",
+      "status": "VALIDATED",
+      "capability": "business-rule-intelligence",
+      "date_added": "2024-10-06"
+    },
+    {
+      "key": "ev-009",
+      "name": "Policy Guidelines.pdf",
+      "type": "POLICY",
+      "source": "CLIENT",
+      "classification": "PUBLIC",
+      "version": "v3.0",
+      "status": "VALIDATED",
+      "capability": "business-rule-intelligence",
+      "date_added": "2024-10-05"
+    },
+    {
+      "key": "ev-010",
+      "name": "Meeting Notes - SMEs.docx",
+      "type": "MEETING_NOTES",
+      "source": "S2TECH",
+      "classification": "INTERNAL",
+      "version": "v0.1",
+      "status": "IN_REVIEW",
+      "capability": "business-rule-intelligence",
+      "date_added": "2024-10-04"
+    },
+    {
+      "key": "ev-011",
+      "name": "Batch Job Schedule.xlsx",
+      "type": "PROCEDURE",
+      "source": "CLIENT",
+      "classification": "INTERNAL",
+      "version": "v1.0",
+      "status": "VALIDATED",
+      "capability": "legacy-discovery",
+      "date_added": "2024-10-03"
+    },
+    {
+      "key": "ev-012",
+      "name": "CICS_Screen_Maps.zip",
+      "type": "SOURCE_CODE",
+      "source": "CLIENT",
+      "classification": "CONFIDENTIAL",
+      "version": "v1.0",
+      "status": "VALIDATED",
+      "capability": "legacy-discovery",
+      "date_added": "2024-10-03"
+    },
+    {
+      "key": "ev-013",
+      "name": "Eligibility Rules Manual.pdf",
+      "type": "POLICY",
+      "source": "CLIENT",
+      "classification": "INTERNAL",
+      "version": "v2.0",
+      "status": "VALIDATED",
+      "capability": "business-rule-intelligence",
+      "date_added": "2024-10-02"
+    },
+    {
+      "key": "ev-014",
+      "name": "DB2 Schema Export.zip",
+      "type": "DATA_MODEL",
+      "source": "CLIENT",
+      "classification": "CONFIDENTIAL",
+      "version": "v1.0",
+      "status": "IN_REVIEW",
+      "capability": "legacy-discovery",
+      "date_added": "2024-10-01"
+    },
+    {
+      "key": "ev-015",
+      "name": "Network Topology.vsdx",
+      "type": "ARCHITECTURE",
+      "source": "CLIENT",
+      "classification": "CONFIDENTIAL",
+      "version": "v1.1",
+      "status": "VALIDATED",
+      "capability": "modernization-assessment",
+      "date_added": "2024-09-30"
+    },
+    {
+      "key": "ev-016",
+      "name": "Stakeholder Interview Notes.docx",
+      "type": "MEETING_NOTES",
+      "source": "S2TECH",
+      "classification": "INTERNAL",
+      "version": "v0.2",
+      "status": "PENDING_SME",
+      "capability": "legacy-discovery",
+      "date_added": "2024-09-27"
+    },
+    {
+      "key": "ev-017",
+      "name": "Claims Processing Flow.pdf",
+      "type": "PROCEDURE",
+      "source": "CLIENT",
+      "classification": "INTERNAL",
+      "version": "v1.0",
+      "status": "VALIDATED",
+      "capability": "business-rule-intelligence",
+      "date_added": "2024-09-26"
+    },
+    {
+      "key": "ev-018",
+      "name": "Provider Interface Spec.docx",
+      "type": "INTERFACE",
+      "source": "THIRD_PARTY",
+      "classification": "CONFIDENTIAL",
+      "version": "v2.0",
+      "status": "IN_REVIEW",
+      "capability": "modernization-assessment",
+      "date_added": "2024-09-25"
+    },
+    {
+      "key": "ev-019",
+      "name": "Regression Test Suite.xlsx",
+      "type": "TEST",
+      "source": "CLIENT",
+      "classification": "INTERNAL",
+      "version": "v1.4",
+      "status": "VALIDATED",
+      "capability": "ai-code-transformation",
+      "date_added": "2024-09-24"
+    },
+    {
+      "key": "ev-020",
+      "name": "Security Policy.pdf",
+      "type": "POLICY",
+      "source": "CLIENT",
+      "classification": "CONFIDENTIAL",
+      "version": "v5.0",
+      "status": "VALIDATED",
+      "capability": "targeted-modernization",
+      "date_added": "2024-09-23"
+    },
+    {
+      "key": "ev-021",
+      "name": "Copybook_Library.zip",
+      "type": "SOURCE_CODE",
+      "source": "CLIENT",
+      "classification": "CONFIDENTIAL",
+      "version": "v1.0",
+      "status": "VALIDATED",
+      "capability": "ai-code-transformation",
+      "date_added": "2024-09-20"
+    },
+    {
+      "key": "ev-022",
+      "name": "Change Request Log.xlsx",
+      "type": "REQUIREMENTS",
+      "source": "CLIENT",
+      "classification": "INTERNAL",
+      "version": "v1.0",
+      "status": "PENDING_SME",
+      "capability": "business-rule-intelligence",
+      "date_added": "2024-09-19"
+    },
+    {
+      "key": "ev-023",
+      "name": "Vendor Contract Summary.pdf",
+      "type": "DOCUMENT",
+      "source": "THIRD_PARTY",
+      "classification": "CONFIDENTIAL",
+      "version": "v1.0",
+      "status": "IN_REVIEW",
+      "capability": "targeted-modernization",
+      "date_added": "2024-09-18"
+    },
+    {
+      "key": "ev-024",
+      "name": "Kickoff Workshop Notes.docx",
+      "type": "MEETING_NOTES",
+      "source": "S2TECH",
+      "classification": "INTERNAL",
+      "version": "v1.0",
+      "status": "VALIDATED",
+      "capability": "legacy-discovery",
+      "date_added": "2024-09-16"
+    }
+  ],
+  "artifacts": [
+    {
+      "key": "ar-001",
+      "name": "System Overview",
+      "artifact_type": "REPORT",
+      "file_type": "docx",
+      "capability": "legacy-discovery",
+      "version": "v0.1",
+      "status": "GENERATED",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-15"
+    },
+    {
+      "key": "ar-002",
+      "name": "Application Inventory",
+      "artifact_type": "INVENTORY",
+      "file_type": "docx",
+      "capability": "legacy-discovery",
+      "version": "v0.2",
+      "status": "IN_REVIEW",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-15"
+    },
+    {
+      "key": "ar-003",
+      "name": "Business Rules Analysis",
+      "artifact_type": "REPORT",
+      "file_type": "pdf",
+      "capability": "business-rule-intelligence",
+      "version": "v0.1",
+      "status": "GENERATED",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-14"
+    },
+    {
+      "key": "ar-004",
+      "name": "Data Flow Diagrams",
+      "artifact_type": "DIAGRAM",
+      "file_type": "pdf",
+      "capability": "legacy-discovery",
+      "version": "v0.1",
+      "status": "IN_REVIEW",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-14"
+    },
+    {
+      "key": "ar-005",
+      "name": "Modernization Options",
+      "artifact_type": "DOCUMENT",
+      "file_type": "docx",
+      "capability": "modernization-assessment",
+      "version": "v0.1",
+      "status": "GENERATED",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-13"
+    },
+    {
+      "key": "ar-006",
+      "name": "SME Validation Package",
+      "artifact_type": "PACKAGE",
+      "file_type": "pdf",
+      "capability": "business-rule-intelligence",
+      "version": "v0.1",
+      "status": "IN_REVIEW",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-13"
+    },
+    {
+      "key": "ar-007",
+      "name": "Interface Inventory",
+      "artifact_type": "INVENTORY",
+      "file_type": "pdf",
+      "capability": "legacy-discovery",
+      "version": "v0.3",
+      "status": "IN_REVIEW",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-12"
+    },
+    {
+      "key": "ar-008",
+      "name": "Evidence Gap Analysis",
+      "artifact_type": "REPORT",
+      "file_type": "docx",
+      "capability": "modernization-assessment",
+      "version": "v0.1",
+      "status": "GENERATED",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-12"
+    },
+    {
+      "key": "ar-009",
+      "name": "Test Scenario Drafts",
+      "artifact_type": "TEST",
+      "file_type": "pdf",
+      "capability": "business-rule-intelligence",
+      "version": "v0.1",
+      "status": "DRAFT",
+      "origin": "PRACTITIONER",
+      "last_updated": "2024-10-11"
+    },
+    {
+      "key": "ar-010",
+      "name": "Decision Tables",
+      "artifact_type": "TABLE",
+      "file_type": "docx",
+      "capability": "business-rule-intelligence",
+      "version": "v0.1",
+      "status": "DRAFT",
+      "origin": "PRACTITIONER",
+      "last_updated": "2024-10-11"
+    },
+    {
+      "key": "ar-011",
+      "name": "Batch Job Dependency Map",
+      "artifact_type": "DIAGRAM",
+      "file_type": "pdf",
+      "capability": "legacy-discovery",
+      "version": "v0.2",
+      "status": "REVISED",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-10"
+    },
+    {
+      "key": "ar-012",
+      "name": "Rule Conflict Report",
+      "artifact_type": "REPORT",
+      "file_type": "xlsx",
+      "capability": "business-rule-intelligence",
+      "version": "v0.1",
+      "status": "GENERATED",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-10"
+    },
+    {
+      "key": "ar-013",
+      "name": "Code Complexity Metrics",
+      "artifact_type": "REPORT",
+      "file_type": "xlsx",
+      "capability": "legacy-discovery",
+      "version": "v0.1",
+      "status": "READY_FOR_CERTIFICATION",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-09"
+    },
+    {
+      "key": "ar-014",
+      "name": "Impact Assessment",
+      "artifact_type": "DOCUMENT",
+      "file_type": "docx",
+      "capability": "modernization-assessment",
+      "version": "v0.2",
+      "status": "IN_REVIEW",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-09"
+    },
+    {
+      "key": "ar-015",
+      "name": "Data Dictionary",
+      "artifact_type": "CATALOG",
+      "file_type": "xlsx",
+      "capability": "legacy-discovery",
+      "version": "v0.4",
+      "status": "READY_FOR_CERTIFICATION",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-08"
+    },
+    {
+      "key": "ar-016",
+      "name": "Eligibility Rule Catalog",
+      "artifact_type": "CATALOG",
+      "file_type": "docx",
+      "capability": "business-rule-intelligence",
+      "version": "v0.3",
+      "status": "REVISED",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-08"
+    },
+    {
+      "key": "ar-017",
+      "name": "Cost-Benefit Analysis",
+      "artifact_type": "DOCUMENT",
+      "file_type": "xlsx",
+      "capability": "modernization-assessment",
+      "version": "v0.1",
+      "status": "DRAFT",
+      "origin": "PRACTITIONER",
+      "last_updated": "2024-10-07"
+    },
+    {
+      "key": "ar-018",
+      "name": "Program Call Graph",
+      "artifact_type": "DIAGRAM",
+      "file_type": "pdf",
+      "capability": "legacy-discovery",
+      "version": "v0.1",
+      "status": "GENERATED",
+      "origin": "AI_GENERATED",
+      "last_updated": "2024-10-07"
+    }
+  ],
+  "certified_items": [
+    {
+      "key": "ce-001",
+      "name": "System Overview",
+      "item_type": "REPORT",
+      "file_type": "docx",
+      "capability": "legacy-discovery",
+      "version": "v1.0",
+      "certified_date": "2024-10-15",
+      "source_evidence": [
+        "ev-003",
+        "ev-006"
+      ]
+    },
+    {
+      "key": "ce-002",
+      "name": "Application Inventory",
+      "item_type": "INVENTORY",
+      "file_type": "docx",
+      "capability": "legacy-discovery",
+      "version": "v1.0",
+      "certified_date": "2024-10-15",
+      "source_evidence": [
+        "ev-001",
+        "ev-002"
+      ]
+    },
+    {
+      "key": "ce-003",
+      "name": "Business Rules Catalog",
+      "item_type": "CATALOG",
+      "file_type": "docx",
+      "capability": "business-rule-intelligence",
+      "version": "v1.0",
+      "certified_date": "2024-10-14",
+      "source_evidence": [
+        "ev-004",
+        "ev-009"
+      ]
+    },
+    {
+      "key": "ce-004",
+      "name": "Data Flow Diagrams",
+      "item_type": "DIAGRAM",
+      "file_type": "pdf",
+      "capability": "legacy-discovery",
+      "version": "v1.0",
+      "certified_date": "2024-10-14",
+      "source_evidence": [
+        "ev-005"
+      ]
+    },
+    {
+      "key": "ce-005",
+      "name": "Interface Inventory",
+      "item_type": "INVENTORY",
+      "file_type": "docx",
+      "capability": "legacy-discovery",
+      "version": "v1.0",
+      "certified_date": "2024-10-13",
+      "source_evidence": [
+        "ev-007"
+      ]
+    },
+    {
+      "key": "ce-006",
+      "name": "Modernization Assessment",
+      "item_type": "REPORT",
+      "file_type": "pdf",
+      "capability": "modernization-assessment",
+      "version": "v1.0",
+      "certified_date": "2024-10-13",
+      "source_evidence": [
+        "ev-003",
+        "ev-007"
+      ]
+    },
+    {
+      "key": "ce-007",
+      "name": "SME Validation Summary",
+      "item_type": "REPORT",
+      "file_type": "docx",
+      "capability": "business-rule-intelligence",
+      "version": "v1.0",
+      "certified_date": "2024-10-12",
+      "source_evidence": [
+        "ev-010"
+      ]
+    },
+    {
+      "key": "ce-008",
+      "name": "Evidence Traceability Matrix",
+      "item_type": "MATRIX",
+      "file_type": "docx",
+      "capability": "legacy-discovery",
+      "version": "v1.0",
+      "certified_date": "2024-10-12",
+      "source_evidence": [
+        "ev-001",
+        "ev-004",
+        "ev-008"
+      ]
+    },
+    {
+      "key": "ce-009",
+      "name": "Decision Tables",
+      "item_type": "TABLE",
+      "file_type": "xlsx",
+      "capability": "business-rule-intelligence",
+      "version": "v1.0",
+      "certified_date": "2024-10-11",
+      "source_evidence": [
+        "ev-004"
+      ]
+    },
+    {
+      "key": "ce-010",
+      "name": "Test Scenarios",
+      "item_type": "TEST",
+      "file_type": "docx",
+      "capability": "business-rule-intelligence",
+      "version": "v1.0",
+      "certified_date": "2024-10-11",
+      "source_evidence": [
+        "ev-008"
+      ]
+    },
+    {
+      "key": "ce-011",
+      "name": "Data Dictionary",
+      "item_type": "CATALOG",
+      "file_type": "xlsx",
+      "capability": "legacy-discovery",
+      "version": "v1.1",
+      "certified_date": "2024-10-10",
+      "source_evidence": [
+        "ev-005",
+        "ev-014"
+      ]
+    },
+    {
+      "key": "ce-012",
+      "name": "Batch Processing Overview",
+      "item_type": "REPORT",
+      "file_type": "pdf",
+      "capability": "legacy-discovery",
+      "version": "v1.0",
+      "certified_date": "2024-10-09",
+      "source_evidence": [
+        "ev-011"
+      ]
+    },
+    {
+      "key": "ce-013",
+      "name": "Eligibility Rules Matrix",
+      "item_type": "MATRIX",
+      "file_type": "xlsx",
+      "capability": "business-rule-intelligence",
+      "version": "v2.0",
+      "certified_date": "2024-10-08",
+      "source_evidence": [
+        "ev-013"
+      ]
+    },
+    {
+      "key": "ce-014",
+      "name": "Current-State Architecture",
+      "item_type": "DIAGRAM",
+      "file_type": "pdf",
+      "capability": "modernization-assessment",
+      "version": "v1.0",
+      "certified_date": "2024-10-07",
+      "source_evidence": [
+        "ev-003",
+        "ev-015"
+      ]
+    }
+  ]
+}

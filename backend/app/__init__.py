@@ -50,10 +50,43 @@ def create_app():
     from app.users.routes import auth_bp
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
 
+    from app.repositories.evidence_routes import evidence_bp  # T-33
+    app.register_blueprint(evidence_bp, url_prefix="/api/projects/<int:project_id>/evidence")
+
+    from app.repositories.artifact_routes import artifacts_bp  # S2-32: /artifacts, /artifact-folders
+    app.register_blueprint(artifacts_bp, url_prefix="/api/projects/<int:project_id>")
+
+    from app.repositories.certified_routes import certified_bp  # S2-32
+    app.register_blueprint(certified_bp, url_prefix="/api/projects/<int:project_id>/certified-items")
+
+    from app.scope.routes import scope_bp  # S2-27
+    app.register_blueprint(scope_bp, url_prefix="/api/projects/<int:project_id>/scope")
+
+    from app.scope.workspace_routes import scope_workspaces_bp  # S2-31
+    app.register_blueprint(scope_workspaces_bp, url_prefix="/api/projects/<int:project_id>/workspaces")
+
+    from app.dashboard.routes import dashboard_bp  # S2-17
+    app.register_blueprint(dashboard_bp, url_prefix="/api/projects/<int:project_id>/dashboard")
+
+    from app.projects.routes import projects_bp  # S2-30
+    app.register_blueprint(projects_bp, url_prefix="/api/projects")
+
+    from app.projects.methodology_routes import methodology_bp  # S2-30
+    app.register_blueprint(methodology_bp, url_prefix="/api/methodology-versions")
+
+    from app.workspaces.routes import workspaces_bp  # S2-16
+    app.register_blueprint(workspaces_bp, url_prefix="/api/projects/<int:project_id>/workspaces")
+
     with app.app_context():
 
         # Import ALL model modules here.
         from app.users.models import User
+        from app.repositories import models as repository_models  # noqa: F401  (files, evidence, artifacts, certified)
+        from app.core import models as core_models  # noqa: F401  (S2-30: clients, projects, capabilities)
+        from app.workspaces import models as workspace_models  # noqa: F401  (S2-16: sme_tasks, issues)
+        from app.repositories import models as repository_models  # noqa: F401  (T-32)
+        from app.scope import models as scope_models  # noqa: F401  (S2-25)
+        from app.dashboard import models as dashboard_models  # noqa: F401  (S2-17: project_capabilities, project_metrics)
 
         # Import your other model modules here.
         # Example:
@@ -61,5 +94,13 @@ def create_app():
         # from app.systems.models import System
 
         logging.info("Database extensions initialized.")
+
+    # CLI: flask --app run seed-repositories [--reset] [--project-code MMIS] [--user-id N]
+    from app.repositories.seed import seed_repositories_command
+    app.cli.add_command(seed_repositories_command)
+
+    # CLI: flask --app run seed-scope [--reset]  (S2-25)
+    from app.scope.seed import seed_scope_command
+    app.cli.add_command(seed_scope_command)
 
     return app
