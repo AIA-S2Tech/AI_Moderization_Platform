@@ -5,18 +5,33 @@
 #   POST /api/projects/:projectId/scope/draft/check  missing prerequisites of the draft, and the ones
 #                                                    existing certified items already satisfy
 #
+# Scope proposal, authorize & history (S2-33):
+#   POST /api/projects/:projectId/scope/draft/submit                  save the proposal: reason, effective
+#                                                                     date, title (Save proposal, Screen 5)
+#   POST /api/projects/:projectId/scope/versions/:versionId/authorize LEAD / APPROVER of the project only:
+#                                                                     draft → ACTIVE, previous → SUPERSEDED
+#   GET  /api/projects/:projectId/scope/versions                      scope history with counts and changes
+# Submit and authorize write audit_log rows. Authorize also updates project_deliverables and
+# project_capabilities.in_scope (workspace out of scope). Nothing is ever deleted: superseded
+# versions, deliverable statuses and artifacts are kept.
+#
 # Deliverables are sent and returned by their code (e.g. "system-overview"), the ids the
 # frontend uses (config/methodology.js). Response keys are camelCase, like the evidence API,
 # and match the scope service shapes (frontend/src/services/scope.service.js).
 
 import logging
+from datetime import date, datetime, timezone
 
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
-from marshmallow import Schema, ValidationError, fields
+from marshmallow import Schema, ValidationError, fields, pre_load, validate
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 
 from extensions import db
-from app.core.models import Project
+from app.core.models import AuditLog, Capability, Project, ProjectMember
+from app.dashboard.models import ProjectCapability
+from app.users.models import User
 from app.scope.models import (
     Deliverable,
     DeliverablePrerequisite,
@@ -174,8 +189,12 @@ def check_scope_draft(project_id):
     draft = _scope_version(project, "DRAFT")
     if not draft:
         return _error("This project has no draft scope", 404)
-    selected = draft.deliverables
+    missing, satisfied = _dependency_check(project, draft.deliverables)
+    return jsonify({"missing": missing, "satisfied": satisfied}), 200
 
+
+def _dependency_check(project, selected):
+    """(missing, satisfied) prerequisites of the selected deliverables - see check_scope_draft."""
     selected_ids = {d.id for d in selected}
     certified = {
         row.deliverable_id: row.certified_item_id
@@ -207,5 +226,275 @@ def check_scope_draft(project_id):
             satisfied.append({**entry, "certifiedItemId": certified[p.prerequisite_deliverable_id]})
         else:
             missing.append(entry)
+    return missing, satisfied
 
-    return jsonify({"missing": missing, "satisfied": satisfied}), 200
+
+# ── Proposal, authorize & history (S2-33) ───────────────────────────────
+SCOPE_AUTHORIZER_ROLES = ("LEAD", "APPROVER")   # project roles (project_members)
+
+
+class ScopeProposalSchema(Schema):
+    """Body of POST /scope/draft/submit."""
+
+    reason = fields.String(required=True, validate=validate.Length(min=1, max=2000))
+    effectiveDate = fields.Date(load_default=None, allow_none=True)   # YYYY-MM-DD; null = on authorization
+    title = fields.String(load_default=None, allow_none=True, validate=validate.Length(max=150))
+
+    @pre_load
+    def _strip(self, data, **_kwargs):
+        if not isinstance(data, dict):
+            return data
+        cleaned = {k: v.strip() if isinstance(v, str) else v for k, v in data.items()}
+        for key in ("effectiveDate", "title"):
+            if cleaned.get(key) == "":
+                cleaned[key] = None
+        return cleaned
+
+
+proposal_schema = ScopeProposalSchema()
+
+
+def _current_user_id():
+    return int(get_jwt_identity())
+
+
+def _user_names(user_ids):
+    """{user id: display name} - profile name, otherwise the email."""
+    ids = {i for i in user_ids if i}
+    if not ids:
+        return {}
+    names = {}
+    for user in User.query.filter(User.id.in_(ids)).all():
+        profile = getattr(user, "profile", None)
+        full = " ".join(p for p in (getattr(profile, "first_name", None), getattr(profile, "last_name", None)) if p)
+        names[user.id] = full or user.email
+    return names
+
+
+def _can_authorize(project, user_id):
+    """The project lead, or a LEAD / APPROVER member of the project."""
+    if project.project_lead_id == user_id:
+        return True
+    member = ProjectMember.query.filter(
+        ProjectMember.project_id == project.id,
+        ProjectMember.user_id == user_id,
+        ProjectMember.project_role.in_(SCOPE_AUTHORIZER_ROLES),
+    ).first()
+    return member is not None
+
+
+def _codes(deliverables):
+    return [d.code for d in sorted(deliverables, key=lambda d: d.sort_key)]
+
+
+def _changes(version, base):
+    """Deliverable codes added / removed compared with `base` (the scope it replaces)."""
+    now = {d.id: d for d in version.deliverables}
+    before = {d.id: d for d in base.deliverables} if base else {}
+    return {
+        "added": _codes(d for i, d in now.items() if i not in before),
+        "removed": _codes(d for i, d in before.items() if i not in now),
+    }
+
+
+def _history_entry(version, base, all_deliverables, names):
+    entry = _serialize_version(version, all_deliverables)
+    entry.update({
+        "requestedByName": names.get(version.requested_by),
+        "requestedAt": version.requested_at.isoformat() if version.requested_at else None,
+        "authorizedByName": names.get(version.authorized_by),
+        "supersedesVersionId": version.supersedes_version_id,
+        "comparedWith": base.version_label if base else None,   # the version added / removed refer to
+        **_changes(version, base),
+    })
+    return entry
+
+
+@scope_bp.route("/draft/submit", methods=["POST"])
+@jwt_required()
+def submit_scope_draft(project_id):
+    """
+    Body: { "reason": "Client requests roadmap planning", "effectiveDate": "2026-12-15" | null,
+            "title": "Proposed change" | null }
+    Saves the proposal on the open draft; it stays DRAFT until it is authorized.
+    """
+    project = db.session.get(Project, project_id)
+    if not project:
+        return _error("Project not found", 404)
+    try:
+        data = proposal_schema.load(request.get_json(silent=True) or {})
+    except ValidationError as err:
+        return _error("Invalid proposal", 400, err.messages)
+    if data["effectiveDate"] and data["effectiveDate"] < date.today():
+        return _error("Invalid proposal", 400, {"effectiveDate": ["Must be today or later."]})
+
+    draft = _scope_version(project, "DRAFT")
+    if not draft:
+        return _error("This project has no draft scope", 404)
+    if not draft.items:
+        return _error("Select at least one deliverable before submitting the proposal.", 409)
+
+    user_id = _current_user_id()
+    draft.reason = data["reason"]
+    draft.effective_date = data["effectiveDate"]
+    draft.title = data["title"] or draft.title or "Proposed change"
+    draft.requested_by = user_id
+    draft.requested_at = datetime.now(timezone.utc)
+    AuditLog.record(
+        project_id=project.id,
+        entity_type="SCOPE_VERSION",
+        entity_id=draft.id,
+        action="SUBMITTED",
+        actor_id=user_id,
+        details={
+            "version": draft.version_label,
+            "reason": draft.reason,
+            "effectiveDate": draft.effective_date.isoformat() if draft.effective_date else None,
+            "deliverableIds": _codes(draft.deliverables),
+        },
+        ip_address=request.remote_addr,
+    )
+    db.session.commit()
+
+    logging.info("Scope draft %s submitted for project %s by user %s", draft.id, project.id, user_id)
+    names = _user_names([draft.requested_by])
+    base = _scope_version(project, "ACTIVE")
+    return jsonify(_history_entry(draft, base, _methodology_deliverables(project), names)), 200
+
+
+@scope_bp.route("/versions/<int:version_id>/authorize", methods=["POST"])
+@jwt_required()
+def authorize_scope_version(project_id, version_id):
+    """
+    The draft becomes ACTIVE and the previous active version SUPERSEDED. Deliverables added
+    get a project_deliverables row (NOT_STARTED); ones removed are marked out of scope -
+    their status, certified items and artifacts are kept. A DRAFT project becomes ACTIVE
+    when its first scope is authorized. Refused while a required prerequisite is missing.
+    """
+    project = db.session.get(Project, project_id)
+    if not project:
+        return _error("Project not found", 404)
+    user_id = _current_user_id()
+    if not _can_authorize(project, user_id):
+        return _error("Only the project lead or an approver can authorize a scope change.", 403)
+
+    version = db.session.get(ProjectScopeVersion, version_id)
+    if not version or version.project_id != project.id:
+        return _error("Scope version not found", 404)
+    if version.status != "DRAFT":
+        return _error("Only a draft scope can be authorized.", 409)
+    selected = version.deliverables
+    if not selected:
+        return _error("Select at least one deliverable before authorizing.", 409)
+    missing, _satisfied = _dependency_check(project, selected)
+    blocking = [m for m in missing if m["required"]]
+    if blocking:
+        return _error("Add the required inputs before authorizing.", 409, {"missing": blocking})
+
+    previous = _scope_version(project, "ACTIVE")
+    changes = _changes(version, previous)
+    try:
+        _activate(project, version, previous, selected, changes, user_id)
+        db.session.commit()
+    except IntegrityError:
+        # Another authorization of this project was saved at the same moment.
+        db.session.rollback()
+        logging.exception("Scope authorization conflict for project %s", project.id)
+        return _error("The scope was changed by someone else. Reload and try again.", 409)
+
+    logging.info(
+        "Scope %s (%s) authorized for project %s by user %s", version.id, version.version_label, project.id, user_id
+    )
+    names = _user_names([version.requested_by, version.authorized_by])
+    return jsonify(_history_entry(version, previous, _methodology_deliverables(project), names)), 200
+
+
+def _activate(project, version, previous, selected, changes, user_id):
+    """Make `version` the active scope (see authorize_scope_version). Does not commit."""
+    if previous:
+        previous.status = "SUPERSEDED"
+        db.session.flush()   # only one ACTIVE version per project (unique index)
+
+    version.status = "ACTIVE"
+    version.authorized_by = user_id
+    version.authorized_at = datetime.now(timezone.utc)
+    version.effective_date = version.effective_date or date.today()
+    version.supersedes_version_id = previous.id if previous else None
+    version.title = version.title or ("Scope change" if previous else "Initial baseline")
+    project.active_scope_version_id = version.id
+    project_activated = project.status == "DRAFT"
+    if project_activated:
+        project.status = "ACTIVE"
+
+    # project_deliverables: one row per deliverable that has ever been in scope; never deleted.
+    rows = {r.deliverable_id: r for r in ProjectDeliverable.query.filter_by(project_id=project.id)}
+    selected_ids = {d.id for d in selected}
+    for d in selected:
+        row = rows.get(d.id)
+        if row is None:
+            db.session.add(ProjectDeliverable(project_id=project.id, deliverable_id=d.id, updated_by=user_id))
+        elif not row.in_scope:
+            row.in_scope = True
+            row.updated_by = user_id
+    for deliverable_id, row in rows.items():
+        if deliverable_id not in selected_ids and row.in_scope:
+            row.in_scope = False
+            row.updated_by = user_id
+
+    # project_capabilities.in_scope: a workspace is in scope while one of its deliverables is.
+    in_scope_capabilities = {d.capability_id for d in selected}
+    stored = {r.capability_id: r for r in ProjectCapability.query.filter_by(project_id=project.id)}
+    for capability in Capability.query.filter_by(is_active=True):
+        in_scope = capability.id in in_scope_capabilities
+        row = stored.get(capability.id)
+        if row is None:
+            db.session.add(ProjectCapability(
+                project_id=project.id, capability_id=capability.id, in_scope=in_scope, updated_by=user_id
+            ))
+        elif row.in_scope != in_scope:
+            row.in_scope = in_scope
+            row.updated_by = user_id
+
+    AuditLog.record(
+        project_id=project.id,
+        entity_type="SCOPE_VERSION",
+        entity_id=version.id,
+        action="AUTHORIZED",
+        actor_id=user_id,
+        details={
+            "version": version.version_label,
+            "supersededVersion": previous.version_label if previous else None,
+            "projectActivated": project_activated,
+            **changes,
+        },
+        ip_address=request.remote_addr,
+    )
+
+
+@scope_bp.route("/versions", methods=["GET"])
+@jwt_required()
+def list_scope_versions(project_id):
+    """Scope history, oldest first. added / removed compare each version with the scope it
+    replaced; the open draft is compared with the active scope."""
+    project = db.session.get(Project, project_id)
+    if not project:
+        return _error("Project not found", 404)
+
+    versions = (
+        ProjectScopeVersion.query.filter_by(project_id=project.id)
+        .options(selectinload(ProjectScopeVersion.items).selectinload(ProjectScopeItem.deliverable))
+        .order_by(ProjectScopeVersion.version_no)
+        .all()
+    )
+    by_id = {v.id: v for v in versions}
+    active = next((v for v in versions if v.status == "ACTIVE"), None)
+    names = _user_names([v.requested_by for v in versions] + [v.authorized_by for v in versions])
+    all_deliverables = _methodology_deliverables(project)
+
+    def base_of(v):
+        return active if v.status == "DRAFT" else by_id.get(v.supersedes_version_id)
+
+    return jsonify({
+        "projectId": project.id,
+        "data": [_history_entry(v, base_of(v), all_deliverables, names) for v in versions],
+    }), 200

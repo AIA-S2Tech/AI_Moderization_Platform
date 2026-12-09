@@ -5,6 +5,7 @@
 #   project_members     – who can open a project and in which role
 #   capabilities        – the 5 methodology workspaces (reference data, seeded)
 #   capability_actions  – the approved actions of each workspace (reference data, seeded)
+#   audit_log           – append-only record of important actions (AuditLog.record)
 #
 # The tables come from the team lead's Database Design v2 script
 # (s2tech_schema_FOR_ALEMBIC_57tables_postgresql.sql), run on each database by hand -
@@ -17,6 +18,8 @@
 # projects.methodology_version_id and projects.active_scope_version_id point to the
 # scope tables (app/scope/models.py). The database enforces those foreign keys; they
 # are plain columns here so this module does not depend on the scope module.
+
+from sqlalchemy.dialects.postgresql import JSONB
 
 from extensions import db
 
@@ -162,3 +165,39 @@ class CapabilityAction(db.Model):
     __table_args__ = (
         db.UniqueConstraint("capability_id", "code", name="uq_capability_actions_capability_id_code"),
     )
+
+
+class AuditLog(db.Model):
+    """Append-only record of important actions. Add rows with AuditLog.record(); never update them."""
+
+    __tablename__ = "audit_log"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    project_id = db.Column(db.BigInteger, db.ForeignKey("projects.id"))
+    entity_type = db.Column(db.String(40), nullable=False)         # EVIDENCE, ARTIFACT, SCOPE_VERSION …
+    entity_id = db.Column(db.BigInteger, nullable=False)
+    action = db.Column(db.String(40), nullable=False)              # UPLOADED, SUBMITTED, AUTHORIZED …
+    actor_id = db.Column(db.BigInteger, db.ForeignKey("users.id"), nullable=False)
+    details = db.Column(JSONB)                                     # before / after values
+    ip_address = db.Column(db.String(45))
+    created_at = _created_at()
+
+    __table_args__ = (
+        db.Index("ix_audit_log_project_id_created_at", "project_id", "created_at"),
+        db.Index("ix_audit_log_entity_type_entity_id", "entity_type", "entity_id"),
+    )
+
+    @classmethod
+    def record(cls, *, entity_type, entity_id, action, actor_id, project_id=None, details=None, ip_address=None):
+        """Add an audit row to the current session - it is saved with the change it describes."""
+        row = cls(
+            project_id=project_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            action=action,
+            actor_id=actor_id,
+            details=details,
+            ip_address=ip_address,
+        )
+        db.session.add(row)
+        return row
