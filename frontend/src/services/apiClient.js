@@ -1,0 +1,85 @@
+// API client (S2-18).
+// One place for calls to the backend: base URL, access token, JSON and error handling.
+// Services use it; pages and components never call fetch for project data themselves.
+//
+//   apiGet(projectPath("/dashboard"))                → GET  /api/projects/1/dashboard
+//   apiPost(projectPath("/workspaces/x/run"), body)  → POST with a JSON body
+//
+// A failed request throws ApiError: `message` is the API's error text (or a general
+// one), `status` the HTTP status (0 = server not reachable), `details` the API's
+// field errors when it sends them.
+//
+// Settings (frontend/.env.development):
+//   REACT_APP_API_BASE_URL – e.g. http://localhost:5000/api
+//   REACT_APP_PROJECT_ID   – project the workspace screens show until project selection
+//                            uses the projects API (default 1)
+//   REACT_APP_USE_MOCKS    – "true" = the services return mock data, no backend needed
+
+const BASE_URL = (process.env.REACT_APP_API_BASE_URL || "http://localhost:5000/api").replace(/\/$/, "");
+
+export const USE_MOCKS = process.env.REACT_APP_USE_MOCKS === "true";
+
+const DEFAULT_PROJECT_ID = process.env.REACT_APP_PROJECT_ID || "1";
+const PROJECT_STORAGE_KEY = "currentProjectId";
+
+export class ApiError extends Error {
+  constructor(message, status, details = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.details = details;
+  }
+}
+
+// Saved by utils/auth.js login as { access_token, user }.
+const getAccessToken = () => {
+  try {
+    return JSON.parse(localStorage.getItem("user"))?.access_token || null;
+  } catch {
+    return null;
+  }
+};
+
+/** The project the workspace screens and dashboard show. */
+export const getCurrentProjectId = () => localStorage.getItem(PROJECT_STORAGE_KEY) || DEFAULT_PROJECT_ID;
+
+/** Switch project, e.g. when a project is opened from the Projects page. */
+export const setCurrentProjectId = (projectId) => localStorage.setItem(PROJECT_STORAGE_KEY, String(projectId));
+
+/** "/dashboard" → "/projects/1/dashboard" for the current project. */
+export const projectPath = (path = "") => `/projects/${encodeURIComponent(getCurrentProjectId())}${path}`;
+
+/**
+ * Call the API and return the JSON body.
+ * @param {string} path – after the base URL, e.g. "/projects/1/dashboard"
+ * @param {{ method?: string, body?: object }} [options]
+ */
+export const apiRequest = async (path, { method = "GET", body } = {}) => {
+  const headers = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const token = getAccessToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError("Could not reach the server. Please try again.", 0);
+  }
+
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    // Our APIs send { error, details }; flask-jwt-extended sends { msg } (401 / 422).
+    const message = data?.error || data?.msg || `Request failed (${response.status}).`;
+    throw new ApiError(message, response.status, data?.details || null);
+  }
+  return data;
+};
+
+export const apiGet = (path) => apiRequest(path);
+
+export const apiPost = (path, body = {}) => apiRequest(path, { method: "POST", body });
