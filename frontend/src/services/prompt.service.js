@@ -390,7 +390,7 @@ const eligibleVersions = (familyId, projectId) =>
     (v) => v.status === PROMPT_LIFECYCLE.PUBLISHED && isApplicableToProject(v, projectId)
   );
 
-/** A row: Deliverable, Approved action, Prompt ID, Assigned, Eligible update. */
+/** A row: Deliverable, Approved action, Prompt ID, Assigned, Default at setup, Eligible update, status. */
 const toAssignmentRow = (assignment) => {
   const assigned = findVersion(assignment.versionId);
   const newest = eligibleVersions(assignment.familyId, assignment.projectId)[0];
@@ -400,6 +400,8 @@ const toAssignmentRow = (assignment) => {
     deliverableName: getDeliverable(assignment.deliverableId)?.name || assignment.deliverableId,
     actionLabel: actionLabel(assignment.actionId),
     assignedVersion: assigned?.version || null,
+    // The compatible default resolved at project setup – the first assignment (null → "None").
+    defaultVersion: versionLabel(assignment.history.find((h) => h.fromVersionId === null)?.toVersionId),
     // A newer eligible version the project could move to (null → "None").
     eligibleUpdate: newest && (!assigned || versionNumber(newest) > versionNumber(assigned)) ? newest.version : null,
     status,
