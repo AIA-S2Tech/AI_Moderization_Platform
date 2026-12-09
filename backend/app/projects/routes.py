@@ -4,6 +4,8 @@
 #   GET   /api/projects/:projectId            one project (reopen a saved draft)
 #   PATCH /api/projects/:projectId            update a Draft project's details (Save draft)
 #   GET   /api/projects/:projectId/members    project members; ?role=LEAD for the lead picker
+#   GET   /api/projects/lead-options          people who can be picked as project lead on Create
+#                                             project (active users; S2-20)
 #
 # Body (JSON, camelCase):
 #   client                 client name (required) – an existing client is reused, matched
@@ -31,7 +33,7 @@ from sqlalchemy.exc import IntegrityError
 
 from extensions import db
 from app.core.models import PROJECT_ROLES, Client, Project, ProjectMember
-from app.projects.schemas import ProjectDraftSchema, dump_member, dump_project
+from app.projects.schemas import ProjectDraftSchema, dump_member, dump_project, user_display_name
 from app.scope.models import MethodologyVersion, ProjectScopeVersion
 from app.users.models import User
 
@@ -252,6 +254,19 @@ def update_project(project_id):
 
 
 # ── Members ─────────────────────────────────────────────────────────────
+@projects_bp.route("/lead-options", methods=["GET"])
+@jwt_required()
+def list_lead_options():
+    """Active users, by name - the Project lead picker of a project that does not exist yet.
+    (There is no global LEAD role: the chosen user becomes the project's LEAD member.)"""
+    users = User.query.filter(User.is_active.is_(True)).all()
+    options = sorted(
+        ({"id": u.id, "name": user_display_name(u), "email": u.email} for u in users),
+        key=lambda o: o["name"].lower(),
+    )
+    return jsonify({"data": options}), 200
+
+
 @projects_bp.route("/<int:project_id>/members", methods=["GET"])
 @jwt_required()
 def list_members(project_id):

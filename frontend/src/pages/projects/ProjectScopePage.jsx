@@ -6,7 +6,9 @@
 // Users select deliverables, never individual AI actions; the counters update live.
 // The dependency check (S2-10) re-runs on every change and warns before Review scope;
 // only unmet required prerequisites block activation (enforced in S2-12).
-// Data comes from services/scope.service.js (mock now, APIs in S2-20).
+// Data comes from services/scope.service.js (scope & methodology APIs, S2-20). The
+// dependency check looks at the selection on screen; nothing is saved until Save draft
+// or Review scope.
 
 import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -62,7 +64,13 @@ const ProjectScopePage = () => {
 
   useEffect(() => {
     let isMounted = true;
-    Promise.all([getMethodologyDeliverables(), loadScope(isSetup)])
+    const load = async () => {
+      const scope = await loadScope(isSetup);
+      // The deliverables of the project's methodology version.
+      const groups = scope ? await getMethodologyDeliverables({ methodologyVersion: scope.methodologyVersion }) : [];
+      return [groups, scope];
+    };
+    load()
       .then(([groups, scope]) => {
         if (!isMounted) return;
         // Step 2 needs step 1 first – nothing saved yet means start at Project details.
@@ -110,8 +118,8 @@ const ProjectScopePage = () => {
     try {
       await saveSelection(selected);
       after?.();
-    } catch {
-      toast.error("Could not save the scope. Please try again.");
+    } catch (err) {
+      toast.error(err?.status >= 400 && err?.status < 500 ? err.message : "Could not save the scope. Please try again.");
     } finally {
       setSavingAction(null);
     }

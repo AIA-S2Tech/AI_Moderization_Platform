@@ -3,7 +3,9 @@
 #   GET  /api/projects/:projectId/scope              active scope + open draft (null when none)
 #   PUT  /api/projects/:projectId/scope/draft        save the selected deliverables as the draft
 #   POST /api/projects/:projectId/scope/draft/check  missing prerequisites of the draft, and the ones
-#                                                    existing certified items already satisfy
+#                                                    existing certified items already satisfy; with
+#                                                    { deliverableIds } it checks that selection
+#                                                    instead, without saving it (S2-20)
 #
 # Scope proposal, authorize & history (S2-33):
 #   POST /api/projects/:projectId/scope/draft/submit                  save the proposal: reason, effective
@@ -181,15 +183,26 @@ def check_scope_draft(project_id):
     Checks the project's saved draft scope. A prerequisite that is not selected is "missing",
     unless the project already has a certified item for it – then it is "satisfied".
     Each entry says whether the prerequisite is required (is_required FALSE = warning only).
+
+    Optional body { "deliverableIds": [...] }: checks that selection instead, without saving
+    it - the Configure scope screen re-checks on every change before Save draft (S2-20).
     """
     project = db.session.get(Project, project_id)
     if not project:
         return _error("Project not found", 404)
 
-    draft = _scope_version(project, "DRAFT")
-    if not draft:
-        return _error("This project has no draft scope", 404)
-    missing, satisfied = _dependency_check(project, draft.deliverables)
+    body = request.get_json(silent=True)
+    if isinstance(body, dict) and "deliverableIds" in body:
+        try:
+            selected = _load_selection(project)
+        except ValidationError as err:
+            return _error("Invalid scope", 400, err.messages)
+    else:
+        draft = _scope_version(project, "DRAFT")
+        if not draft:
+            return _error("This project has no draft scope", 404)
+        selected = draft.deliverables
+    missing, satisfied = _dependency_check(project, selected)
     return jsonify({"missing": missing, "satisfied": satisfied}), 200
 
 
