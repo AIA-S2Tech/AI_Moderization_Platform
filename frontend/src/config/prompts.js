@@ -86,4 +86,21 @@ export const RUN_DISPOSITION = {
   ACCEPTED: "Accepted",
   IN_REVIEW: "In review",
   PREVIOUS: "Previous output",
+  TEST: "Test only", // a test run's output is never used in production (S2-64)
 };
+
+// Shown with every test run (Functional Design Principles – client-driven improvements).
+export const TEST_RUN_NOTICE = "A test run does not authorize production use.";
+
+// ── Run pre-checks (Screen D, S2-64) ───────────────────────────────────
+// Checked before an approved action runs, in this order. Every one must pass – any
+// fail blocks Run, and no other prompt or input is ever substituted.
+export const RUN_PRECHECKS = [
+  { id: "scope", label: "Project scope" },
+  { id: "prompt", label: "Eligible pinned prompt" },
+  { id: "inputs", label: "Required inputs" },
+];
+
+// Model and permissions an approved action runs with (as exposed to users). Mock until
+// the provider / model settings exist; secrets (API keys) are never shown or stored.
+export const RUN_MODEL = { label: "Configured project model", webAccess: false, toolsEnabled: false };

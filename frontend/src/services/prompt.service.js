@@ -13,6 +13,7 @@
 //   - A rerun creates a new run; an accepted artifact is never replaced automatically.
 
 import {
+  evidenceBaselinesMock,
   promptAssignmentBaselineMock,
   promptAssignmentsMock,
   promptFamiliesMock,
@@ -29,12 +30,15 @@ import {
   RETIRE_BLOCK_ACTION,
   RUN_DISPOSITION,
   RUN_KIND,
+  RUN_MODEL,
+  RUN_PRECHECKS,
   RUN_STATUS,
   isApplicableToProject,
   isEditableVersion,
 } from "../config/prompts";
 import { getWorkspaceConfig } from "../config/workspaces";
 import { getDeliverable } from "../config/methodology";
+import { buildEffectiveInstructions, formatEvidenceReference } from "../utils/promptInstructions";
 
 // Small delay so loading states are visible and behave like a real request.
 const MOCK_DELAY_MS = 300;
@@ -467,22 +471,176 @@ export const getPromptRun = async (runId) => {
   return run ? respond(toRunRow(run)) : fail(`Unknown run "${runId}"`);
 };
 
+// ── Run pre-checks (Screen D, S2-64) ───────────────────────────────────
+// Scope, eligible pinned prompt and required inputs are checked before every run
+// (Functional Design Principles – minimum execution record). Each gives pass / fail
+// with the reason; any fail blocks the run. Nothing is ever substituted: no other
+// prompt version, and no evidence outside the authorized baseline.
+
+const findMapping = (actionId) => promptMappingsMock.find((m) => m.actionId === actionId) || null;
+
+const findEvidenceBaseline = (projectId) =>
+  evidenceBaselinesMock.find((b) => b.projectId === projectId && b.authorized) || null;
+
+const acceptedRun = (projectId, deliverableId) =>
+  runs.find((r) => r.projectId === projectId && r.deliverableId === deliverableId && r.accepted) || null;
+
+// "Project scope" – the workspace knows the scope (workspace API), so it is passed in.
+const scopeCheck = (scope) => ({
+  passed: Boolean(scope?.inScope),
+  reason:
+    scope?.reason ||
+    (scope?.inScope
+      ? "Used by a deliverable in the active project scope."
+      : "Out of scope – no deliverable in the project scope uses this action."),
+});
+
+// "Eligible pinned prompt" – only the exact pinned Published version; never another one.
+const promptCheck = (projectId, actionId) => {
+  const mapping = findMapping(actionId);
+  if (!mapping) {
+    return { passed: false, reason: "No prompt family is mapped to this action yet, so it cannot run." };
+  }
+  const assignment = findAssignment(projectId, actionId);
+  if (!assignment) {
+    return {
+      passed: false,
+      reason: `No ${mapping.familyId} version is assigned to this action for this project. Assign a Published version in Project Settings › Prompt Assignments.`,
+    };
+  }
+  const status = assignmentStatus(assignment);
+  const version = findVersion(assignment.versionId);
+  if (status === ASSIGNMENT_STATUS.MISSING) {
+    return {
+      passed: false,
+      reason: `${assignment.familyId} has no eligible (Published) version pinned for this project. No other version is used instead.`,
+    };
+  }
+  if (status === ASSIGNMENT_STATUS.RETIRED) {
+    return {
+      passed: false,
+      reason: `The pinned version ${assignment.familyId} ${version.version} was retired. Pin another version in Prompt Assignments – no other version is used instead.`,
+    };
+  }
+  return {
+    passed: true,
+    reason: `${assignment.familyId} ${version.version} (Published), pinned in assignment baseline ${promptAssignmentBaselineMock.version}.`,
+  };
+};
+
+// Project parameters every prompt needs (DB: prompt_version_parameters with is_required,
+// values in project_parameters). Evidence references come from the evidence baseline.
+const REQUIRED_PARAMETERS = [
+  { key: "clientName", label: "client name" },
+  { key: "systemBoundaries", label: "system boundaries" },
+];
+
+// "Required inputs" – the project parameters, and each input the mapping needs, must
+// exist for the project.
+const inputsCheck = (projectId, actionId, parameters = {}) => {
+  const mapping = findMapping(actionId);
+  if (!mapping) return { passed: false, reason: "Cannot be checked – no prompt is mapped to this action." };
+  const found = [];
+  const missing = REQUIRED_PARAMETERS.filter(({ key }) => !String(parameters[key] || "").trim()).map(
+    ({ label }) => `the ${label} project parameter`
+  );
+  (mapping.requiredInputs || []).forEach((input) => {
+    if (input === "evidence-baseline") {
+      const baseline = findEvidenceBaseline(projectId);
+      if (baseline) found.push(`Evidence baseline ${baseline.version} (${baseline.sources.length} approved sources)`);
+      else missing.push("an authorized evidence baseline");
+    } else if (input.startsWith("accepted:")) {
+      const deliverableId = input.slice("accepted:".length);
+      const name = getDeliverable(deliverableId)?.name || deliverableId;
+      const run = acceptedRun(projectId, deliverableId);
+      if (run) found.push(`Accepted ${name} ${run.output.version}`);
+      else missing.push(`an accepted ${name}`);
+    }
+  });
+  if (missing.length) return { passed: false, reason: `Missing ${missing.join(" and ")}.` };
+  return { passed: true, reason: found.length ? `${found.join("; ")}.` : "No inputs required." };
+};
+
+const runPrechecks = (projectId, actionId, scope, parameters) => {
+  const results = {
+    scope: scopeCheck(scope),
+    prompt: promptCheck(projectId, actionId),
+    inputs: inputsCheck(projectId, actionId, parameters),
+  };
+  return RUN_PRECHECKS.map(({ id, label }) => ({ id, label, ...results[id] }));
+};
+
+/**
+ * Everything the run panel shows before an approved action runs (Screen D, S2-64):
+ * the pre-checks, the pinned prompt, evidence baseline, template, model and the
+ * previous run of the action (a new run is then a rerun).
+ * @param {number} projectId
+ * @param {string} actionId
+ * @param {{ scope: { inScope: boolean, reason?: string }, parameters?: { clientName, systemBoundaries } }} options
+ *   scope      : the workspace knows the scope
+ *   parameters : the project parameters – required inputs (missing = the inputs check fails)
+ * @returns {Promise<{ actionId, actionLabel, deliverableName, checks, canRun, prompt, instructions,
+ *   assignmentBaseline, evidence, template, model, previousRun }>}
+ *   checks: [{ id, label, passed, reason }] in RUN_PRECHECKS order; canRun = every check passed.
+ *   prompt / instructions: the pinned version and its text – null / "" when not eligible.
+ */
+export const getActionRunPreparation = async (projectId, actionId, { scope, parameters } = {}) => {
+  const checks = runPrechecks(projectId, actionId, scope, parameters);
+  const mapping = findMapping(actionId);
+  const assignment = findAssignment(projectId, actionId);
+  const isPinned = Boolean(assignment) && assignmentStatus(assignment) === ASSIGNMENT_STATUS.PINNED;
+  const version = isPinned ? findVersion(assignment.versionId) : null;
+  const template = mapping && promptTemplatesMock.find((t) => mapping.templateIds.includes(t.id));
+  const baseline = findEvidenceBaseline(projectId);
+  const previous = runs
+    .filter((r) => r.projectId === projectId && r.actionId === actionId)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+  return respond({
+    actionId,
+    actionLabel: actionLabel(actionId),
+    deliverableName: mapping ? getDeliverable(mapping.deliverableId)?.name || mapping.deliverableId : null,
+    checks,
+    canRun: checks.every((c) => c.passed),
+    prompt: version && { familyId: assignment.familyId, versionId: version.id, version: version.version },
+    instructions: version?.text || "",
+    assignmentBaseline: assignment ? promptAssignmentBaselineMock.version : null,
+    evidence: baseline && {
+      version: baseline.version,
+      references: baseline.sources.map(formatEvidenceReference),
+    },
+    template: template ? { id: template.id, version: template.version } : null,
+    model: { ...RUN_MODEL },
+    previousRun: previous ? toRunRow(previous) : null,
+  });
+};
+
 /**
  * Execute / rerun an approved action with the project's pinned prompt (mock: no
- * AI call). Blocks when there is no eligible pinned prompt – never substitutes
- * another one. A rerun needs a reason, creates a NEW run and keeps earlier ones.
- * @param {{ kind?, user, parentRunId?, reason? }} options
+ * AI call). Runs the same pre-checks as the run panel and blocks on any fail – never
+ * substitutes another prompt. A rerun needs a reason, creates a NEW run and keeps
+ * earlier ones; the accepted artifact is never replaced automatically.
+ * @param {{ kind?, user, parentRunId?, reason?, scope?, parameters? }} options
+ *   scope      : { inScope, reason } – as for getActionRunPreparation
+ *   parameters : project parameters { clientName, systemBoundaries } – required inputs,
+ *                added to the effective instructions with the evidence references (S2-64)
  */
-export const runApprovedAction = async (projectId, actionId, { kind = RUN_KIND.PRODUCTION, user, parentRunId = null, reason = "" }) => {
+export const runApprovedAction = async (
+  projectId,
+  actionId,
+  { kind = RUN_KIND.PRODUCTION, user, parentRunId = null, reason = "", scope = { inScope: true }, parameters = {} }
+) => {
+  const checks = runPrechecks(projectId, actionId, scope, parameters);
+  const failed = checks.find((c) => !c.passed);
+  if (failed) return fail(`Execution blocked – ${failed.label}: ${failed.reason}`);
+  if (parentRunId && !reason.trim()) return fail("A rerun needs a reason.");
   const assignment = findAssignment(projectId, actionId);
-  if (!assignment || assignmentStatus(assignment) !== ASSIGNMENT_STATUS.PINNED) {
-    return fail("Execution blocked: no eligible pinned prompt for this action.");
-  }
-  if (parentRunId && !reason) return fail("A rerun needs a reason.");
   const version = findVersion(assignment.versionId);
+  const baseline = findEvidenceBaseline(projectId);
+  const references = baseline ? baseline.sources.map(formatEvidenceReference) : [];
   const previous = runs.filter((r) => r.projectId === projectId && r.actionId === actionId);
   const latestOutput = previous.map((r) => r.output).filter(Boolean).pop();
   const outputVersion = latestOutput ? `v${(versionNumber(latestOutput) + 0.1).toFixed(1)}` : "v0.1";
+  const isTest = kind === RUN_KIND.TEST;
   const run = {
     ...clone(previous[previous.length - 1] || {}),
     id: `RUN-${String(runs.length + 1).padStart(3, "0")}`,
@@ -492,17 +650,24 @@ export const runApprovedAction = async (projectId, actionId, { kind = RUN_KIND.P
     familyId: assignment.familyId,
     versionId: version.id,
     assignmentBaseline: promptAssignmentBaselineMock.version,
-    effectiveInstructions: version.text,
+    parameters: { ...parameters, evidenceReferences: references },
+    effectiveInstructions: buildEffectiveInstructions(version.text, { ...parameters, evidenceReferences: references }),
+    evidence: { version: baseline?.version || null, sources: baseline ? baseline.sources.map((s) => s.id) : [] },
+    model: RUN_MODEL.label,
+    permissions: { tools: RUN_MODEL.toolsEnabled, web: RUN_MODEL.webAccess },
+    prechecks: checks, // DB: action_runs.precheck_result
     kind,
     status: RUN_STATUS.SUCCEEDED,
     user,
     startedAt: new Date().toISOString(),
     output: { artifactName: getDeliverable(assignment.deliverableId)?.name || actionId, version: outputVersion },
-    disposition: RUN_DISPOSITION.IN_REVIEW,
-    reason,
+    // A test run's output is kept for comparison only – it never goes to production.
+    disposition: isTest ? RUN_DISPOSITION.TEST : RUN_DISPOSITION.IN_REVIEW,
+    reason: reason.trim(),
     parentRunId,
     accepted: false, // never replaces the accepted artifact automatically
-    review: "In review",
+    // DB review_status: a test run starts NOT_REVIEWED, a production run goes to review.
+    review: isTest ? "Not reviewed" : "In review",
   };
   runs.push(run);
   return respond(toRunRow(run));
