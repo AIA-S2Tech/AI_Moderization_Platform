@@ -4,15 +4,18 @@
 //   Proposal (Draft)   – reason for change, requested / authorized by, impact.
 //   Edit scope         – opens Screen 2 in change mode to edit the draft's scope.
 //   Review & authorize – dialog (S2-26); authorizing makes the draft the Active scope.
-// Data comes from services/scope.service.js (mock now, APIs in S2-36).
+// Data comes from services/scope.service.js – the scope APIs (S2-36). After authorizing,
+// Home shows the new scope the next time it opens (it loads fresh data from the API).
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Flex, SimpleGrid, Skeleton, Stack, Text, useDisclosure } from "@chakra-ui/react";
+import { FiAlertCircle } from "react-icons/fi";
 import PageHeader from "../../components/common/PageHeader";
 import SectionCard from "../../components/common/SectionCard";
 import Button from "../../components/common/Button";
 import TextInput from "../../components/common/TextInput";
+import EmptyState from "../../components/common/EmptyState";
 import { useAppToast } from "../../components/common/Toast";
 import ScopeVersionCard from "../../components/scope/ScopeVersionCard";
 import ReviewAuthorizeDialog from "../../components/scope/ReviewAuthorizeDialog";
@@ -22,7 +25,7 @@ import { getScopeChanges, getScopeImpact } from "../../utils/scopeChanges";
 import { formatDateMedium } from "../../utils/date";
 import {
   authorizeScopeVersion,
-  checkScopeDependencies,
+  checkScopeDraftDependencies,
   getScopeVersions,
   saveScopeProposal,
 } from "../../services/scope.service";
@@ -46,6 +49,7 @@ const ScopeHistoryPage = () => {
   const user = getStoredUser();
 
   const [versions, setVersions] = useState(null); // null until loaded
+  const [loadError, setLoadError] = useState(false);
   const [reason, setReason] = useState("");
   const [dependencies, setDependencies] = useState(null);
   const [busy, setBusy] = useState(""); // "save" | "review" | "authorize"
@@ -56,9 +60,16 @@ const ScopeHistoryPage = () => {
     setReason(list.find((v) => v.status === "Draft")?.reason || "");
   }, []);
 
+  // First load, and "Try again" after a failed load.
+  const loadHistory = useCallback(() => {
+    setLoadError(false);
+    setVersions(null);
+    load().catch(() => setLoadError(true));
+  }, [load]);
+
   useEffect(() => {
-    load().catch(() => toast.error("Could not load the scope history. Please try again."));
-  }, [load, toast]);
+    loadHistory();
+  }, [loadHistory]);
 
   const draft = versions?.find((v) => v.status === "Draft");
   const active = versions?.find((v) => v.status === "Active");
@@ -85,7 +96,7 @@ const ScopeHistoryPage = () => {
 
   const handleReview = () =>
     run("review", async () => {
-      setDependencies(await checkScopeDependencies(draft.deliverableIds));
+      setDependencies(await checkScopeDraftDependencies(draft.deliverableIds));
       reviewDialog.onOpen();
     });
 
@@ -106,7 +117,16 @@ const ScopeHistoryPage = () => {
 
       <SectionCard title="Scope history">
         <Stack spacing={4}>
-          {!versions && [1, 2, 3].map((n) => <Skeleton key={n} h="76px" borderRadius="xl" />)}
+          {loadError && (
+            <EmptyState
+              icon={FiAlertCircle}
+              title="Couldn't load the scope history"
+              message="Something went wrong while loading the scope versions."
+              actionLabel="Try again"
+              onAction={loadHistory}
+            />
+          )}
+          {!versions && !loadError && [1, 2, 3].map((n) => <Skeleton key={n} h="76px" borderRadius="xl" />)}
           {versions?.map((version, index) => (
             <ScopeVersionCard
               key={version.id}

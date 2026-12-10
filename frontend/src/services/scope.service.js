@@ -320,12 +320,38 @@ export const getMethodologyDeliverables = async ({ methodologyVersion } = {}) =>
 
 // ── Scope ──────────────────────────────────────────────────────────────
 
+// Scope version from the API → the shape the scope screens use (labels, user names).
+const toScopeVersion = (row) => ({
+  id: row.id,
+  version: row.version,
+  title: row.title,
+  status: toStatusLabel(row.status), // DRAFT → "Draft", ACTIVE → "Active", SUPERSEDED → "Superseded"
+  deliverableIds: row.deliverableIds,
+  reason: row.reason || "",
+  effectiveDate: row.effectiveDate,
+  requestedBy: row.requestedByName,
+  authorizedBy: row.authorizedByName,
+  workspaces: row.workspaces,
+  totalWorkspaces: row.totalWorkspaces,
+  deliverables: row.deliverables,
+  totalDeliverables: row.totalDeliverables,
+});
+
 /** Active scope and the open draft (null when there is none), each with counters. */
 export const getProjectScope = async () =>
   USE_MOCKS ? respond({ active: withCounts(activeVersion()), draft: withCounts(draftVersion()) }) : api.getProjectScope();
 
-/** Every scope version, newest last (concept 5 history). */
-export const getScopeVersions = async () => respond(scopeVersions.map(withCounts));
+/**
+ * Every scope version, newest last (concept 5 history).
+ * API: GET /api/projects/:projectId/scope/versions (S2-33).
+ */
+export const getScopeVersions = async () => {
+  if (!USE_MOCKS) {
+    const { data } = await apiGet(projectPath("/scope/versions"));
+    return data.map(toScopeVersion);
+  }
+  return respond(scopeVersions.map(withCounts));
+};
 
 /**
  * Save the selected deliverables as the draft scope (Save draft on concept 2).
@@ -356,9 +382,11 @@ export const saveScopeDraft = async (deliverableIds) => {
 
 /**
  * Save the proposal of the draft scope (Save proposal on concept 5, S2-24).
+ * API: POST /api/projects/:projectId/scope/draft/submit (S2-33) – saves it on the open draft.
  * @param {{ reason: string }} changes
  */
 export const saveScopeProposal = async (versionId, { reason }) => {
+  if (!USE_MOCKS) return toScopeVersion(await apiPost(projectPath("/scope/draft/submit"), { reason }));
   const draft = draftVersion();
   if (draft?.id !== versionId) throw new Error("Only a Draft scope can be changed.");
   draft.reason = reason;
@@ -369,9 +397,14 @@ export const saveScopeProposal = async (versionId, { reason }) => {
  * Authorize the draft scope (S2-26): it becomes Active and the previous one Superseded.
  * Earlier versions and deliverable statuses are kept. Rejects while a required
  * prerequisite is missing.
- * @param {{ authorizedBy: string }} details
+ * API: POST /api/projects/:projectId/scope/versions/:versionId/authorize (S2-33) – the
+ * signed-in user is recorded as Authorized by; only the project lead / an approver may.
+ * @param {{ authorizedBy: string }} details – mock data only
  */
 export const authorizeScopeVersion = async (versionId, { authorizedBy }) => {
+  if (!USE_MOCKS) {
+    return toScopeVersion(await apiPost(projectPath(`/scope/versions/${encodeURIComponent(versionId)}/authorize`)));
+  }
   const draft = draftVersion();
   if (draft?.id !== versionId) throw new Error("Only a Draft scope can be authorized.");
   const { blocking } = await checkScopeDependencies(draft.deliverableIds);
@@ -404,6 +437,18 @@ export const checkScopeDependencies = async (deliverableIds, { isNewProject = fa
     (u) => !missing.some((m) => m.deliverableId === u.deliverableId && m.prerequisiteId === u.prerequisiteId)
   );
   return respond({ missing, satisfied, blocking: missing.some((m) => m.required) });
+};
+
+/**
+ * Dependency check of the SAVED draft scope – Review & authorize on concept 5 (S2-36).
+ * API: POST /api/projects/:projectId/scope/draft/check (S2-27).
+ * @param {string[]} deliverableIds – the draft's deliverables (mock data only)
+ * @returns {Promise<{ missing: object[], satisfied: object[], blocking: boolean }>}
+ */
+export const checkScopeDraftDependencies = async (deliverableIds) => {
+  if (USE_MOCKS) return checkScopeDependencies(deliverableIds);
+  const { missing, satisfied } = await apiPost(projectPath("/scope/draft/check"));
+  return { missing, satisfied, blocking: missing.some((m) => m.required) };
 };
 
 // ── Progress (concepts 3 & 4) ──────────────────────────────────────────
