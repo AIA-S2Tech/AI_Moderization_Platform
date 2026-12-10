@@ -1,10 +1,14 @@
-// Project scope service (S2-01).
-// The only way the scope screens get or change project / scope data. Returns mock
-// data for now (mocks/scope.js); S2-20 swaps each body for the scope APIs (S2-27,
-// S2-30, S2-31, S2-33). Function names, arguments and returned shapes stay the same.
-// Already on the API (S2-18): getWorkspaceDeliverables (workspace Deliverables tab).
+// Project scope service (S2-01, APIs S2-20).
+// The only way the scope screens get or change project / scope data. Calls the project,
+// methodology and scope APIs (S2-27, S2-30, S2-31, S2-33) and returns the shapes the pages
+// use (labels, not codes). With REACT_APP_USE_MOCKS=true it returns the mock data
+// (mocks/scope.js) instead.
+//   On the API: Create project (S2-07), Configure scope + dependency check (S2-09, S2-10),
+//   Review & activate (S2-12), Project Settings › Scope, workspace Deliverables tab.
+//   Still mock: getScopeVersions, saveScopeProposal, authorizeScopeVersion (Scope History,
+//   S2-36) and getProjectProgress (mock dashboard only).
 //
-// Every function is async (returns a Promise), exactly like the real API will be.
+// Every function is async (returns a Promise).
 
 import {
   deliverableStatusMock,
@@ -13,6 +17,7 @@ import {
   scopeVersionsMock,
 } from "../mocks/scope";
 import {
+  DEFAULT_METHODOLOGY_VERSION,
   DELIVERABLES,
   METHODOLOGY_VERSIONS,
   findMissingPrerequisites,
@@ -22,8 +27,8 @@ import {
   getDeliverablesByCapability,
 } from "../config/methodology";
 import { todayDate } from "../utils/date";
-import { toCapabilityCode, toStatusLabel } from "../utils/apiFormat";
-import { USE_MOCKS, apiGet, projectPath } from "./apiClient";
+import { toCapabilityCode, toStatusLabel, toWorkspaceKey } from "../utils/apiFormat";
+import { USE_MOCKS, apiGet, apiRequest, getCurrentProjectId, projectPath, setCurrentProjectId } from "./apiClient";
 
 // Small delay so loading states are visible and behave like a real request.
 const MOCK_DELAY_MS = 300;
@@ -51,10 +56,178 @@ const counts = (deliverableIds) => ({
 
 const withCounts = (version) => version && { ...clone(version), ...counts(version.deliverableIds) };
 
+// ── API helpers (S2-20) ────────────────────────────────────────────────
+
+// The project being created (setup wizard) is a DRAFT project in the database. Its id is
+// kept until it is activated, so the wizard can be left and continued later.
+const SETUP_PROJECT_KEY = "setupProjectId";
+const getSetupProjectId = () => localStorage.getItem(SETUP_PROJECT_KEY);
+const setSetupProjectId = (id) =>
+  id == null ? localStorage.removeItem(SETUP_PROJECT_KEY) : localStorage.setItem(SETUP_PROJECT_KEY, String(id));
+
+const projectUrl = (projectId, path = "") => `/projects/${encodeURIComponent(projectId)}${path}`;
+
+// Methodology versions keyed by label: the pages use the label ("v1.0"), the API the id.
+let versionsCache = null;
+const loadVersions = async () => {
+  if (!versionsCache) {
+    const { data } = await apiGet("/methodology-versions");
+    versionsCache = data.map((v) => ({ id: v.version, versionId: v.id, label: v.version, status: toStatusLabel(v.status) }));
+  }
+  return versionsCache;
+};
+const versionIdOf = async (label) => (await loadVersions()).find((v) => v.id === label)?.versionId ?? null;
+
+const toProject = (p) => ({
+  id: p.id,
+  code: p.code,
+  client: p.client || "",
+  name: p.name,
+  system: p.system || "",
+  methodologyVersion: p.methodologyVersion || "",
+  leadId: p.leadId == null ? "" : String(p.leadId), // the lead picker works with strings
+  leadName: p.leadName,
+  status: toStatusLabel(p.status),
+});
+
+const toScopeVersion = (v) =>
+  v && {
+    id: v.id,
+    version: v.version,
+    title: v.title,
+    status: toStatusLabel(v.status),
+    reason: v.reason || "",
+    effectiveDate: v.effectiveDate,
+    deliverableIds: v.deliverableIds,
+    workspaces: v.workspaces,
+    totalWorkspaces: v.totalWorkspaces,
+    deliverables: v.deliverables,
+    totalDeliverables: v.totalDeliverables,
+  };
+
+// Create project form → API body (methodology label → id, lead id → number).
+const toProjectBody = async (changes) => {
+  const body = {};
+  ["client", "name", "system"].forEach((key) => {
+    if (key in changes) body[key] = changes[key];
+  });
+  if ("methodologyVersion" in changes) {
+    body.methodologyVersionId = changes.methodologyVersion ? await versionIdOf(changes.methodologyVersion) : null;
+  }
+  if ("leadId" in changes) body.leadId = changes.leadId ? Number(changes.leadId) : null;
+  return body;
+};
+
+const api = {
+  getProject: async () => toProject(await apiGet(projectPath())),
+
+  getProjectSetupDraft: async () => {
+    const id = getSetupProjectId();
+    if (!id) return null;
+    let projectData;
+    try {
+      projectData = await apiGet(projectUrl(id));
+    } catch (err) {
+      if (err.status === 404) {
+        setSetupProjectId(null);
+        return null;
+      }
+      throw err;
+    }
+    // Activated (or closed) since – the setup is finished.
+    if (projectData.status !== "DRAFT") {
+      setSetupProjectId(null);
+      return null;
+    }
+    const scope = await apiGet(projectUrl(id, "/scope"));
+    return { ...toProject(projectData), deliverableIds: scope.draft?.deliverableIds || [] };
+  },
+
+  saveProjectSetupDraft: async (changes) => {
+    let id = getSetupProjectId();
+    const body = await toProjectBody(changes);
+    if (Object.keys(body).length) {
+      const saved = id
+        ? await apiRequest(projectUrl(id), { method: "PATCH", body })
+        : await apiRequest("/projects", { method: "POST", body });
+      id = saved.id;
+      setSetupProjectId(id);
+    }
+    if (changes.deliverableIds) {
+      if (!id) throw new Error("Enter the project details first.");
+      await apiRequest(projectUrl(id, "/scope/draft"), { method: "PUT", body: { deliverableIds: changes.deliverableIds } });
+    }
+    return api.getProjectSetupDraft();
+  },
+
+  // Activation = authorize the first scope (S2-33): it becomes v1.0 Active and the
+  // project Active. Only the project lead (or an approver) may do it – otherwise the API
+  // refuses (403) and its message is shown.
+  activateProjectSetup: async () => {
+    const draft = await api.getProjectSetupDraft();
+    if (!draft) throw new Error("Enter the project details first.");
+    if (!draft.deliverableIds.length) throw new Error("Select at least one deliverable before activating.");
+    await apiRequest(projectUrl(draft.id, "/scope/draft/submit"), {
+      method: "POST",
+      body: { reason: "Initial project scope", title: "Initial baseline" },
+    });
+    const scope = await apiGet(projectUrl(draft.id, "/scope"));
+    await apiRequest(projectUrl(draft.id, `/scope/versions/${scope.draft.id}/authorize`), { method: "POST", body: {} });
+    setSetupProjectId(null);
+    setCurrentProjectId(draft.id); // Home and the workspaces now show the new project
+    return toProject(await apiGet(projectUrl(draft.id)));
+  },
+
+  getProjectLeads: async () => {
+    const { data } = await apiGet("/projects/lead-options");
+    return data.map((u) => ({ id: String(u.id), name: u.name }));
+  },
+
+  getMethodologyVersions: async ({ status } = {}) =>
+    (await loadVersions()).filter((v) => !status || v.status === status).map((v) => ({ ...v })),
+
+  getMethodologyDeliverables: async ({ methodologyVersion } = {}) => {
+    const versionId = await versionIdOf(methodologyVersion || DEFAULT_METHODOLOGY_VERSION);
+    if (versionId == null) throw new Error(`Unknown methodology version "${methodologyVersion}"`);
+    const { data } = await apiGet(`/methodology-versions/${versionId}/deliverables`);
+    return data.map((w) => ({
+      capability: toWorkspaceKey(w.capability),
+      step: w.step,
+      label: w.label,
+      deliverables: w.deliverables.map((d) => ({
+        id: d.id,
+        name: d.name,
+        description: d.description,
+        capability: toWorkspaceKey(w.capability),
+        actions: d.actions,
+        prerequisites: d.prerequisites.map((p) => ({ id: p.id, required: p.required })),
+      })),
+    }));
+  },
+
+  getProjectScope: async () => {
+    const scope = await apiGet(projectPath("/scope"));
+    return { active: toScopeVersion(scope.active), draft: toScopeVersion(scope.draft) };
+  },
+
+  saveScopeDraft: async (deliverableIds) =>
+    toScopeVersion(await apiRequest(projectPath("/scope/draft"), { method: "PUT", body: { deliverableIds } })),
+
+  // Checks the selection as it is on screen, without saving it (S2-27 / S2-20).
+  checkScopeDependencies: async (deliverableIds, { isNewProject = false } = {}) => {
+    const projectId = isNewProject ? getSetupProjectId() : getCurrentProjectId();
+    const { missing, satisfied } = await apiRequest(projectUrl(projectId, "/scope/draft/check"), {
+      method: "POST",
+      body: { deliverableIds },
+    });
+    return { missing, satisfied, blocking: missing.some((m) => m.required) };
+  },
+};
+
 // ── Project & methodology ──────────────────────────────────────────────
 
 /** The current project's details (concept 1). */
-export const getProject = async () => respond(clone(project));
+export const getProject = async () => (USE_MOCKS ? respond(clone(project)) : api.getProject());
 
 /** Save project details, e.g. Save draft on Create project. */
 export const updateProject = async (changes) => {
@@ -64,17 +237,20 @@ export const updateProject = async (changes) => {
 
 // ── Create project (setup wizard, S2-07) ───────────────────────────────
 // The project being created. Kept until it is activated (S2-12), so going back a
-// step keeps what was entered. Real API: POST / PUT /api/projects (S2-30).
+// step keeps what was entered. Real API: POST /api/projects, then PATCH /api/projects/:id
+// and PUT /api/projects/:id/scope/draft (S2-30, S2-27).
 let setupDraft = null;
 
 /** The project being created, or null when nothing has been saved yet. */
-export const getProjectSetupDraft = async () => respond(setupDraft && clone(setupDraft));
+export const getProjectSetupDraft = async () =>
+  USE_MOCKS ? respond(setupDraft && clone(setupDraft)) : api.getProjectSetupDraft();
 
 /**
  * Save the new project as a Draft (Save draft / Configure scope on step 1, and the
  * selected deliverables on step 2). Merges `changes` into what was saved before.
  */
 export const saveProjectSetupDraft = async (changes) => {
+  if (!USE_MOCKS) return api.saveProjectSetupDraft(changes);
   setupDraft = { id: "new-project", deliverableIds: [], ...setupDraft, ...changes, status: "Draft" };
   return respond(clone(setupDraft));
 };
@@ -83,10 +259,12 @@ export const saveProjectSetupDraft = async (changes) => {
  * Activate the project being created (Review & activate, S2-12): creates scope v1.0
  * as the Active scope, makes the project Active and clears the setup draft.
  * Rejects when nothing is selected or a required prerequisite is missing.
- * Real API: POST /api/projects/{id}/activate (S2-30 / S2-33).
+ * Real API: POST /api/projects/:id/scope/draft/submit, then
+ * POST /api/projects/:id/scope/versions/:versionId/authorize (S2-33).
  * @returns {Promise<object>} the activated project
  */
 export const activateProjectSetup = async () => {
+  if (!USE_MOCKS) return api.activateProjectSetup();
   const ids = setupDraft?.deliverableIds || [];
   if (!ids.length) throw new Error("Select at least one deliverable before activating.");
   if (findMissingPrerequisites(ids).some((m) => m.required)) {
@@ -116,24 +294,35 @@ export const activateProjectSetup = async () => {
   return respond(clone(project));
 };
 
-/** People with the LEAD role – Project lead picker. */
-export const getProjectLeads = async () => respond(clone(projectLeadsMock));
+/**
+ * People who can be the project lead – Project lead picker: [{ id, name }]. API: active
+ * users (there is no global LEAD role; the chosen user becomes the project's LEAD member).
+ */
+export const getProjectLeads = async () => (USE_MOCKS ? respond(clone(projectLeadsMock)) : api.getProjectLeads());
 
-/** Methodology versions, e.g. { status: "Published" } for the Create project picker. */
+/**
+ * Methodology versions, e.g. { status: "Published" } for the Create project picker.
+ * [{ id: "v1.0", label: "v1.0", status: "Published" }] – id is the version label.
+ */
 export const getMethodologyVersions = async ({ status } = {}) =>
-  respond(clone(METHODOLOGY_VERSIONS.filter((v) => !status || v.status === status)));
+  USE_MOCKS
+    ? respond(clone(METHODOLOGY_VERSIONS.filter((v) => !status || v.status === status)))
+    : api.getMethodologyVersions({ status });
 
 /**
  * Deliverables of a methodology version grouped by workspace, with their actions
  * and prerequisites (concept 2 cards).
+ * @param {{ methodologyVersion?: string }} [options] – version label, e.g. "v1.0"
+ *        (default DEFAULT_METHODOLOGY_VERSION)
  */
-export const getMethodologyDeliverables = async () => respond(clone(getDeliverablesByCapability()));
+export const getMethodologyDeliverables = async ({ methodologyVersion } = {}) =>
+  USE_MOCKS ? respond(clone(getDeliverablesByCapability())) : api.getMethodologyDeliverables({ methodologyVersion });
 
 // ── Scope ──────────────────────────────────────────────────────────────
 
 /** Active scope and the open draft (null when there is none), each with counters. */
 export const getProjectScope = async () =>
-  respond({ active: withCounts(activeVersion()), draft: withCounts(draftVersion()) });
+  USE_MOCKS ? respond({ active: withCounts(activeVersion()), draft: withCounts(draftVersion()) }) : api.getProjectScope();
 
 /** Every scope version, newest last (concept 5 history). */
 export const getScopeVersions = async () => respond(scopeVersions.map(withCounts));
@@ -143,6 +332,7 @@ export const getScopeVersions = async () => respond(scopeVersions.map(withCounts
  * Creates the draft from the active scope's numbering when there is none.
  */
 export const saveScopeDraft = async (deliverableIds) => {
+  if (!USE_MOCKS) return api.saveScopeDraft(deliverableIds);
   const ids = deliverableIds.filter((id) => getDeliverable(id));
   let draft = draftVersion();
   if (!draft) {
@@ -194,15 +384,17 @@ export const authorizeScopeVersion = async (versionId, { authorizedBy }) => {
 
 /**
  * Dependency check (concept 2, S2-10): prerequisites of the selected deliverables that
- * are not selected. Ones already complete in the project count as satisfied – an
- * existing validated artifact may satisfy a prerequisite. A project still being
- * created (isNewProject) has no artifacts yet, so nothing is satisfied that way.
+ * are not selected. Ones the project already has a certified item for count as
+ * satisfied (mock: ones already complete). The selection is checked as it is on screen –
+ * nothing is saved.
  * @param {string[]} deliverableIds
- * @param {{ isNewProject?: boolean }} [options]
+ * @param {{ isNewProject?: boolean }} [options] – true = the project being created
+ *        (setup wizard), otherwise the current project
  * @returns {Promise<{ missing: object[], satisfied: object[], blocking: boolean }>}
  *   missing / satisfied: [{ deliverableId, prerequisiteId, required }]
  */
 export const checkScopeDependencies = async (deliverableIds, { isNewProject = false } = {}) => {
+  if (!USE_MOCKS) return api.checkScopeDependencies(deliverableIds, { isNewProject });
   const complete = isNewProject
     ? []
     : Object.keys(deliverableStatus).filter((id) => deliverableStatus[id] === "Complete");

@@ -3,7 +3,8 @@
 //                      → Screen 2 → Review & activate → Screen 3 (Home).
 //   EXISTING PROJECT : Open → Screen 3 (Home); Scope → Project Settings › Scope (Screen 2).
 // A project still being created (setup draft) shows with "Continue setup".
-// Data comes from services/scope.service.js (mock now; GET /api/projects with S2-30).
+// Data comes from services/scope.service.js: the current project and the project being
+// set up (projects API, S2-20).
 
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
