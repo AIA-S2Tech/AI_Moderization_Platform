@@ -3,9 +3,10 @@
 //
 // Fields: Client, Project name, System / application, Methodology version (published
 // only), Project lead (LEAD role) and Project status (always Draft here, read-only).
-//   Save draft      – saves what is entered (needs a project name) and stays here.
+//   Save draft      – saves what is entered (needs the client and a project name) and stays here.
 //   Configure scope – checks every field, saves, and opens step 2.
-// Data comes from services/scope.service.js (mock now, APIs in S2-20).
+// Data comes from services/scope.service.js (projects & methodology APIs, S2-20): the
+// first save creates the project as Draft, later saves update it.
 
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -53,7 +54,7 @@ const REQUIRED_MESSAGES = {
   leadId: "Select a project lead",
 };
 
-// Save draft only needs a name (so the draft can be found again);
+// Save draft needs the client and a name (the API needs both to create the project);
 // Configure scope needs every field.
 const validate = (form, fields) =>
   Object.fromEntries(
@@ -130,7 +131,7 @@ const CreateProjectPage = () => {
   };
 
   const save = async (action) => {
-    const fields = action === "draft" ? ["name"] : Object.keys(REQUIRED_MESSAGES);
+    const fields = action === "draft" ? ["client", "name"] : Object.keys(REQUIRED_MESSAGES);
     const nextErrors = validate(form, fields);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
@@ -147,8 +148,9 @@ const CreateProjectPage = () => {
       } else {
         navigate(getSetupStepPath("scope"));
       }
-    } catch {
-      toast.error("Could not save the project. Please try again.");
+    } catch (err) {
+      // 4xx: the API says why (e.g. the methodology can't change once the scope is saved).
+      toast.error(err?.status >= 400 && err?.status < 500 ? err.message : "Could not save the project. Please try again.");
     } finally {
       setSavingAction(null);
     }

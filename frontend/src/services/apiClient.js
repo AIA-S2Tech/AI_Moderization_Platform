@@ -6,8 +6,9 @@
 //   apiPost(projectPath("/workspaces/x/run"), body)  → POST with a JSON body
 //
 // A failed request throws ApiError: `message` is the API's error text (or a general
-// one), `status` the HTTP status (0 = server not reachable), `details` the API's
-// field errors when it sends them.
+// one) plus its first field error, e.g. "Invalid project – Must be an active user.";
+// `status` is the HTTP status (0 = server not reachable), `details` the API's field
+// errors when it sends them.
 //
 // Settings (frontend/.env.development):
 //   REACT_APP_API_BASE_URL – e.g. http://localhost:5000/api
@@ -38,6 +39,27 @@ const getAccessToken = () => {
   } catch {
     return null;
   }
+};
+
+// First field error in the API's details, e.g. { leadId: ["Must be an active user."] } →
+// "Must be an active user.". Only text inside a list counts – other details (such as the
+// missing prerequisites of an authorize) are data, not messages.
+const firstDetail = (details, isListItem = false) => {
+  if (typeof details === "string") return isListItem ? details : null;
+  if (Array.isArray(details)) {
+    for (const value of details) {
+      const text = firstDetail(value, true);
+      if (text) return text;
+    }
+    return null;
+  }
+  if (details && typeof details === "object") {
+    for (const value of Object.values(details)) {
+      const text = firstDetail(value);
+      if (text) return text;
+    }
+  }
+  return null;
 };
 
 /** The project the workspace screens and dashboard show. */
@@ -75,7 +97,8 @@ export const apiRequest = async (path, { method = "GET", body } = {}) => {
   if (!response.ok) {
     // Our APIs send { error, details }; flask-jwt-extended sends { msg } (401 / 422).
     const message = data?.error || data?.msg || `Request failed (${response.status}).`;
-    throw new ApiError(message, response.status, data?.details || null);
+    const detail = firstDetail(data?.details);
+    throw new ApiError(detail ? `${message} – ${detail}` : message, response.status, data?.details || null);
   }
   return data;
 };
