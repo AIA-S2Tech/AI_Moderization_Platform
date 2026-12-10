@@ -56,6 +56,16 @@ const families = clone(promptFamiliesMock);
 const versions = clone(promptVersionsMock);
 const assignments = clone(promptAssignmentsMock);
 const runs = clone(promptRunsMock);
+const baseline = clone(promptAssignmentBaselineMock);
+
+// "v1.0" → "v1.1": the next assignment baseline after an authorized change.
+const nextBaselineVersion = (label) => {
+  const [major = 1, minor = 0] = String(label).replace(/^v/, "").split(".").map(Number);
+  return `v${major}.${minor + 1}`;
+};
+
+// How a baseline came about (DB: project_prompt_baselines.change_type).
+const BASELINE_CHANGE_TYPE = { CHANGE: "CHANGE", REVERT: "REVERT" };
 
 const findFamily = (id) => families.find((f) => f.id === id) || null;
 const findVersion = (id) => versions.find((v) => v.id === id) || null;
@@ -394,7 +404,7 @@ const eligibleVersions = (familyId, projectId) =>
     (v) => v.status === PROMPT_LIFECYCLE.PUBLISHED && isApplicableToProject(v, projectId)
   );
 
-/** A row: Deliverable, Approved action, Prompt ID, Assigned, Eligible update. */
+/** A row: Deliverable, Approved action, Prompt ID, Assigned, Default at setup, Eligible update, status. */
 const toAssignmentRow = (assignment) => {
   const assigned = findVersion(assignment.versionId);
   const newest = eligibleVersions(assignment.familyId, assignment.projectId)[0];
@@ -404,6 +414,8 @@ const toAssignmentRow = (assignment) => {
     deliverableName: getDeliverable(assignment.deliverableId)?.name || assignment.deliverableId,
     actionLabel: actionLabel(assignment.actionId),
     assignedVersion: assigned?.version || null,
+    // The compatible default resolved at project setup – the first assignment (null → "None").
+    defaultVersion: versionLabel(assignment.history.find((h) => h.fromVersionId === null)?.toVersionId),
     // A newer eligible version the project could move to (null → "None").
     eligibleUpdate: newest && (!assigned || versionNumber(newest) > versionNumber(assigned)) ? newest.version : null,
     status,
@@ -417,7 +429,7 @@ const toAssignmentRow = (assignment) => {
  */
 export const getProjectPromptAssignments = async (projectId) =>
   respond({
-    baseline: clone(promptAssignmentBaselineMock),
+    baseline: clone(baseline),
     rows: assignments.filter((a) => a.projectId === projectId).map(toAssignmentRow),
   });
 
@@ -425,6 +437,32 @@ export const getProjectPromptAssignments = async (projectId) =>
 export const getEligiblePromptVersions = async (projectId, actionId) => {
   const familyId = findAssignment(projectId, actionId)?.familyId;
   return respond(clone(familyId ? eligibleVersions(familyId, projectId) : []));
+};
+
+/**
+ * Every Published version of the action's prompt family, newest first, for the
+ * change-assignment dialog (S2-63). A version restricted to another project is
+ * included but marked not assignable, so the dialog can show it disabled with the reason.
+ * @returns {Promise<Array<{ id, version, applicability, isCurrent, isAssignable, blockedReason }>>}
+ */
+export const getAssignmentVersionOptions = async (projectId, actionId) => {
+  const assignment = findAssignment(projectId, actionId);
+  if (!assignment) return respond([]);
+  const options = newestFirst(familyVersions(assignment.familyId))
+    .filter((v) => v.status === PROMPT_LIFECYCLE.PUBLISHED)
+    .map((v) => {
+      const isAssignable = isApplicableToProject(v, projectId);
+      return {
+        id: v.id,
+        version: v.version,
+        summary: v.summary,
+        applicability: v.applicability,
+        isCurrent: v.id === assignment.versionId,
+        isAssignable,
+        blockedReason: isAssignable ? null : "Restricted to another project – cannot be assigned here.",
+      };
+    });
+  return respond(options);
 };
 
 /**
@@ -443,7 +481,19 @@ export const changePromptAssignment = async (projectId, actionId, { versionId, r
     return fail(`${version.version} is restricted to another project and cannot be assigned here.`);
   }
   if (!reason || !authorizedBy || !effectiveDate) return fail("Reason, authorization and effective date are required.");
-  assignment.history.push({ fromVersionId: assignment.versionId, toVersionId: version.id, reason, authorizedBy, effectiveDate });
+  // Every authorized change creates a new baseline; earlier ones are kept (DB:
+  // project_prompt_baselines). Going back to a version the action had before is a REVERT.
+  const isRevert = assignment.history.some((h) => h.toVersionId === version.id);
+  baseline.version = nextBaselineVersion(baseline.version);
+  assignment.history.push({
+    fromVersionId: assignment.versionId,
+    toVersionId: version.id,
+    changeType: isRevert ? BASELINE_CHANGE_TYPE.REVERT : BASELINE_CHANGE_TYPE.CHANGE,
+    baselineVersion: baseline.version,
+    reason,
+    authorizedBy,
+    effectiveDate,
+  });
   assignment.versionId = version.id;
   return respond(toAssignmentRow(assignment));
 };
@@ -524,7 +574,7 @@ const promptCheck = (projectId, actionId) => {
   }
   return {
     passed: true,
-    reason: `${assignment.familyId} ${version.version} (Published), pinned in assignment baseline ${promptAssignmentBaselineMock.version}.`,
+    reason: `${assignment.familyId} ${version.version} (Published), pinned in assignment baseline ${baseline.version}.`,
   };
 };
 
@@ -546,8 +596,10 @@ const inputsCheck = (projectId, actionId, parameters = {}) => {
   );
   (mapping.requiredInputs || []).forEach((input) => {
     if (input === "evidence-baseline") {
-      const baseline = findEvidenceBaseline(projectId);
-      if (baseline) found.push(`Evidence baseline ${baseline.version} (${baseline.sources.length} approved sources)`);
+      const evidenceBaseline = findEvidenceBaseline(projectId);
+      if (evidenceBaseline) {
+        found.push(`Evidence baseline ${evidenceBaseline.version} (${evidenceBaseline.sources.length} approved sources)`);
+      }
       else missing.push("an authorized evidence baseline");
     } else if (input.startsWith("accepted:")) {
       const deliverableId = input.slice("accepted:".length);
@@ -591,7 +643,7 @@ export const getActionRunPreparation = async (projectId, actionId, { scope, para
   const isPinned = Boolean(assignment) && assignmentStatus(assignment) === ASSIGNMENT_STATUS.PINNED;
   const version = isPinned ? findVersion(assignment.versionId) : null;
   const template = mapping && promptTemplatesMock.find((t) => mapping.templateIds.includes(t.id));
-  const baseline = findEvidenceBaseline(projectId);
+  const evidenceBaseline = findEvidenceBaseline(projectId);
   const previous = runs
     .filter((r) => r.projectId === projectId && r.actionId === actionId)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
@@ -603,10 +655,10 @@ export const getActionRunPreparation = async (projectId, actionId, { scope, para
     canRun: checks.every((c) => c.passed),
     prompt: version && { familyId: assignment.familyId, versionId: version.id, version: version.version },
     instructions: version?.text || "",
-    assignmentBaseline: assignment ? promptAssignmentBaselineMock.version : null,
-    evidence: baseline && {
-      version: baseline.version,
-      references: baseline.sources.map(formatEvidenceReference),
+    assignmentBaseline: assignment ? baseline.version : null,
+    evidence: evidenceBaseline && {
+      version: evidenceBaseline.version,
+      references: evidenceBaseline.sources.map(formatEvidenceReference),
     },
     template: template ? { id: template.id, version: template.version } : null,
     model: { ...RUN_MODEL },
@@ -635,8 +687,8 @@ export const runApprovedAction = async (
   if (parentRunId && !reason.trim()) return fail("A rerun needs a reason.");
   const assignment = findAssignment(projectId, actionId);
   const version = findVersion(assignment.versionId);
-  const baseline = findEvidenceBaseline(projectId);
-  const references = baseline ? baseline.sources.map(formatEvidenceReference) : [];
+  const evidenceBaseline = findEvidenceBaseline(projectId);
+  const references = evidenceBaseline ? evidenceBaseline.sources.map(formatEvidenceReference) : [];
   const previous = runs.filter((r) => r.projectId === projectId && r.actionId === actionId);
   const latestOutput = previous.map((r) => r.output).filter(Boolean).pop();
   const outputVersion = latestOutput ? `v${(versionNumber(latestOutput) + 0.1).toFixed(1)}` : "v0.1";
@@ -649,10 +701,13 @@ export const runApprovedAction = async (
     actionId,
     familyId: assignment.familyId,
     versionId: version.id,
-    assignmentBaseline: promptAssignmentBaselineMock.version,
+    assignmentBaseline: baseline.version, // the baseline in force now (S2-63)
     parameters: { ...parameters, evidenceReferences: references },
     effectiveInstructions: buildEffectiveInstructions(version.text, { ...parameters, evidenceReferences: references }),
-    evidence: { version: baseline?.version || null, sources: baseline ? baseline.sources.map((s) => s.id) : [] },
+    evidence: {
+      version: evidenceBaseline?.version || null,
+      sources: evidenceBaseline ? evidenceBaseline.sources.map((s) => s.id) : [],
+    },
     model: RUN_MODEL.label,
     permissions: { tools: RUN_MODEL.toolsEnabled, web: RUN_MODEL.webAccess },
     prechecks: checks, // DB: action_runs.precheck_result

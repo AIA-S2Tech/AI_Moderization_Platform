@@ -70,6 +70,13 @@ export const PROMPT_PUBLISHER_ROLES = ["methodology_owner"];
 export const canPublishPrompts = (user) =>
   (user?.roles || []).some((role) => PROMPT_PUBLISHER_ROLES.includes(role));
 
+// Who may change a project's prompt assignments (S2-63). Functional Design Principles:
+// "project leads manage authorized assignments". Project role names as in project_members.
+export const ASSIGNMENT_MANAGER_ROLES = ["LEAD"];
+
+export const canManageAssignments = (user) =>
+  (user?.roles || []).some((role) => ASSIGNMENT_MANAGER_ROLES.includes(role));
+
 // ── Run records (Screen 4) ─────────────────────────────────────────────
 export const RUN_KIND = {
   TEST: "Test", // a test run does not authorize production use

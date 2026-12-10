@@ -40,6 +40,7 @@ export const ROUTES = {
   // Project Settings › Scope – change mode of the scope screen (S2-09)
   PROJECT_SCOPE: "/admin/settings/scope",
   PROJECT_SCOPE_HISTORY: "/admin/settings/scope-history", // S2-24
+  PROJECT_PROMPT_ASSIGNMENTS: "/admin/settings/prompt-assignments", // S2-63 – Prompt Management Screen C
   PROFILE: "/profile",
 
   // TopNav actions (T-40)
@@ -88,8 +89,10 @@ export const PRIVATE_PAGES = [
     parent: ROUTES.DASHBOARD,
   })),
 
-  // Breadcrumb shows the prompt ID from the URL.
-  { path: ROUTES.PROMPT_FAMILY, title: "Prompt Management", breadcrumb: ":familyId", parent: ROUTES.DASHBOARD },
+  // Breadcrumb shows the prompt ID from the URL, under Prompt Management (the Prompt
+  // Library): Home › Prompt Management › PRM-LD-001 (S2-19, design: Methodology / Prompt
+  // Management / PRM-LD-001).
+  { path: ROUTES.PROMPT_FAMILY, title: "Prompt Management", breadcrumb: ":familyId", parent: ROUTES.PROMPT_LIBRARY },
 
   { path: ROUTES.REPOSITORIES, title: "Project Repositories", breadcrumb: "Repositories", parent: ROUTES.DASHBOARD },
   ...REPOSITORY_ROUTES.map((r) => ({
@@ -112,6 +115,7 @@ export const PRIVATE_PAGES = [
   })),
   { path: ROUTES.PROJECT_SCOPE, title: "Project Scope & Configuration", breadcrumb: "Scope", parent: ROUTES.ADMIN_SETTINGS },
   { path: ROUTES.PROJECT_SCOPE_HISTORY, title: "Project Scope Change & History", breadcrumb: "Scope History", parent: ROUTES.ADMIN_SETTINGS },
+  { path: ROUTES.PROJECT_PROMPT_ASSIGNMENTS, title: "Project Prompt Assignments", breadcrumb: "Prompt Assignments", parent: ROUTES.ADMIN_SETTINGS },
   { path: ROUTES.PROFILE, title: "My Profile", breadcrumb: "Profile", parent: ROUTES.DASHBOARD },
   { path: ROUTES.SEARCH, title: "Search Results", breadcrumb: "Search", parent: ROUTES.DASHBOARD },
   { path: ROUTES.HELP, title: "Help & Support", breadcrumb: "Help", parent: ROUTES.DASHBOARD },

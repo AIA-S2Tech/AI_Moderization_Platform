@@ -5,8 +5,10 @@
 //   Activate project – ConfirmDialog → creates scope v1.0 as Active, makes the project
 //                      Active and opens Project Home. Disabled while a required
 //                      prerequisite is missing (only required ones block, S2-10).
+//                      Only the project lead (or an approver) may activate – the API
+//                      refuses anyone else and its message is shown.
 // No mockup yet (design text only) – layout follows screens 1 and 2.
-// Data comes from services/scope.service.js (mock now, APIs in S2-20).
+// Data comes from services/scope.service.js (projects, scope & methodology APIs, S2-20).
 
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -97,11 +99,7 @@ const ProjectReviewPage = () => {
   useEffect(() => {
     let isMounted = true;
     const load = async () => {
-      const [project, groups, leads] = await Promise.all([
-        getProjectSetupDraft(),
-        getMethodologyDeliverables(),
-        getProjectLeads(),
-      ]);
+      const project = await getProjectSetupDraft();
       if (!isMounted) return;
       // Step 3 needs steps 1 and 2 first.
       if (!project) {
@@ -114,11 +112,15 @@ const ProjectReviewPage = () => {
         navigate(getSetupStepPath("scope"), { replace: true });
         return;
       }
-      const deps = await checkScopeDependencies(project.deliverableIds, { isNewProject: true });
+      const [groups, leads, deps] = await Promise.all([
+        getMethodologyDeliverables({ methodologyVersion: project.methodologyVersion }),
+        getProjectLeads(),
+        checkScopeDependencies(project.deliverableIds, { isNewProject: true }),
+      ]);
       if (!isMounted) return;
       setDraft(project);
       setWorkspaces(groups);
-      setLeadName(leads.find((l) => l.id === project.leadId)?.name || "—");
+      setLeadName(project.leadName || leads.find((l) => l.id === project.leadId)?.name || "—");
       setDependencies(deps);
       setIsLoading(false);
     };

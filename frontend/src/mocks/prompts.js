@@ -129,6 +129,26 @@ export const promptVersionsMock = [
     effectiveDate: null,
     text: SYSTEM_OVERVIEW_TEXT,
   },
+  // Restricted to another project (id 2) – shows that it cannot be assigned to
+  // Eligibility Modernization (S2-63: disabled with a tooltip).
+  {
+    id: "PRM-LD-001-v0.4",
+    familyId: "PRM-LD-001",
+    version: "v0.4",
+    status: "Published",
+    parentVersionId: "PRM-LD-001-v0.2",
+    summary: "Client-specific variant for another project",
+    applicability: "Project-restricted",
+    projectIds: [2],
+    changeRationale: "Client-specific terminology for another engagement.",
+    reviewNotes: "Focused review completed.",
+    testSnapshot: { id: "PRM-LD-001-v0.4-T1", frozenAt: "2026-11-25" },
+    author: "S2Tech Methodology",
+    createdAt: "2026-11-24",
+    approver: "Methodology Owner",
+    effectiveDate: "2026-12-01",
+    text: SYSTEM_OVERVIEW_TEXT,
+  },
   {
     id: "PRM-LD-002-v0.1",
     familyId: "PRM-LD-002",

@@ -2,12 +2,13 @@
 // (Project Scope concept 6, "Quick Access › Project Settings"):
 //   Scope         → Screen 2 in change mode (Project Scope & Configuration)
 //   Scope History → Screen 5 (Project Scope Change & History)
+//   Prompt Assignments → Prompt Management Screen C (S2-63)
 // Users, permissions and integrations get their cards when those pages exist.
 
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Box, Flex, SimpleGrid, Text } from "@chakra-ui/react";
-import { FiChevronRight, FiClock, FiSliders } from "react-icons/fi";
+import { FiChevronRight, FiClock, FiFileText, FiSliders } from "react-icons/fi";
 import PageHeader from "../../components/common/PageHeader";
 import Card from "../../components/common/Card";
 import { ROUTES } from "../../config/routes";
@@ -26,6 +27,13 @@ const SETTINGS = [
     title: "Scope History",
     description: "Review proposed changes, authorize them, and see prior scope baselines.",
     path: ROUTES.PROJECT_SCOPE_HISTORY,
+  },
+  {
+    id: "promptAssignments",
+    icon: FiFileText,
+    title: "Prompt Assignments",
+    description: "Pin authorized prompt versions to the in-scope approved actions.",
+    path: ROUTES.PROJECT_PROMPT_ASSIGNMENTS,
   },
 ];
 
