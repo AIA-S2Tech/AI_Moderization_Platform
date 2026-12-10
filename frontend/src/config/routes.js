@@ -88,8 +88,10 @@ export const PRIVATE_PAGES = [
     parent: ROUTES.DASHBOARD,
   })),
 
-  // Breadcrumb shows the prompt ID from the URL.
-  { path: ROUTES.PROMPT_FAMILY, title: "Prompt Management", breadcrumb: ":familyId", parent: ROUTES.DASHBOARD },
+  // Breadcrumb shows the prompt ID from the URL, under Prompt Management (the Prompt
+  // Library): Home › Prompt Management › PRM-LD-001 (S2-19, design: Methodology / Prompt
+  // Management / PRM-LD-001).
+  { path: ROUTES.PROMPT_FAMILY, title: "Prompt Management", breadcrumb: ":familyId", parent: ROUTES.PROMPT_LIBRARY },
 
   { path: ROUTES.REPOSITORIES, title: "Project Repositories", breadcrumb: "Repositories", parent: ROUTES.DASHBOARD },
   ...REPOSITORY_ROUTES.map((r) => ({
