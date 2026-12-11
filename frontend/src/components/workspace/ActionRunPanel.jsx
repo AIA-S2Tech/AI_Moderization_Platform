@@ -22,6 +22,8 @@
 //   scope           : { inScope, reason } – from the workspace data (the panel only opens
 //                     for enabled actions, so normally in scope)
 //   onRunComplete   : optional (run, artifact) => void after a successful run
+//   rerunOf         : optional run (from run history, S2-65) to rerun – it becomes the
+//                     parent run. Default: the action's latest run.
 //
 // Example:
 //   <ActionRunPanel isOpen={Boolean(action)} onClose={close} workspaceId="legacyDiscovery"
@@ -116,7 +118,7 @@ const PrecheckList = ({ checks }) => (
   </Stack>
 );
 
-const ActionRunPanel = ({ isOpen, onClose, workspaceId, action, scope, onRunComplete }) => {
+const ActionRunPanel = ({ isOpen, onClose, workspaceId, action, scope, onRunComplete, rerunOf = null }) => {
   const toast = useAppToast();
   const [prep, setPrep] = useState(null); // getActionRunPreparation() result
   const [project, setProject] = useState(null);
@@ -162,7 +164,9 @@ const ActionRunPanel = ({ isOpen, onClose, workspaceId, action, scope, onRunComp
   if (!action) return null;
 
   const isLoading = !prep && !loadError;
-  const isRerun = Boolean(prep?.previousRun);
+  // The run this one repeats: the one picked in run history, else the latest run.
+  const previousRun = prep ? rerunOf || prep.previousRun : null;
+  const isRerun = Boolean(previousRun);
   const isTest = kind === RUN_KIND.TEST;
   const parameters = {
     clientName: project?.client,
@@ -180,7 +184,7 @@ const ActionRunPanel = ({ isOpen, onClose, workspaceId, action, scope, onRunComp
       const run = await runApprovedAction(projectId, action.id, {
         kind,
         user: getUserName(),
-        parentRunId: prep.previousRun?.id || null,
+        parentRunId: previousRun?.id || null,
         reason,
         scope: { inScope, reason: scopeReason },
         parameters: { clientName: parameters.clientName, systemBoundaries: parameters.systemBoundaries },
@@ -309,7 +313,7 @@ const ActionRunPanel = ({ isOpen, onClose, workspaceId, action, scope, onRunComp
               label="Rerun reason"
               isRequired
               error={reasonError}
-              helpText={`Rerun of ${prep.previousRun.id} (prompt ${prep.previousRun.promptVersion || "—"}, ${prep.previousRun.disposition}). A rerun is a new run – earlier runs and the accepted artifact are kept.`}
+              helpText={`Rerun of ${previousRun.id} (prompt ${previousRun.promptVersion || "—"}, ${previousRun.disposition || previousRun.status}). A rerun is a new run – earlier runs and the accepted artifact are kept.`}
             >
               <Textarea
                 value={reason}

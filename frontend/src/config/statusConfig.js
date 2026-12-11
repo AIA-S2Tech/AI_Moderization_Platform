@@ -67,6 +67,13 @@ export const STATUS_CONFIG = {
   // Approved action run type (S2-64).
   "test run": { label: "Test run", tone: "warning" },
   "production run": { label: "Production run", tone: "info" },
+
+  // Run result and output disposition (S2-65). "In review" is above.
+  succeeded: { label: "Succeeded", tone: "success" },
+  failed: { label: "Failed", tone: "danger" },
+  accepted: { label: "Accepted", tone: "success" },
+  "previous output": { label: "Previous output", tone: "muted" },
+  "test only": { label: "Test only", tone: "warning" },
 };
 
 // Unknown statuses fall back to neutral grey and show the text as given.

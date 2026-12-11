@@ -506,19 +506,40 @@ const toRunRow = (run) => ({
   actionLabel: actionLabel(run.actionId),
 });
 
-/** Execution history, newest first, optionally for one action. */
-export const getPromptRuns = async (projectId, { actionId } = {}) =>
+/**
+ * Execution history, newest first, optionally for one action or one workspace
+ * (capability – the workspace of the run's deliverable, S2-65). Failed and test runs
+ * are included; nothing is ever removed.
+ */
+export const getPromptRuns = async (projectId, { actionId, capability } = {}) =>
   respond(
     runs
-      .filter((r) => r.projectId === projectId && (!actionId || r.actionId === actionId))
+      .filter(
+        (r) =>
+          r.projectId === projectId &&
+          (!actionId || r.actionId === actionId) &&
+          (!capability || getDeliverable(r.deliverableId)?.capability === capability)
+      )
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
       .map(toRunRow)
   );
 
-/** One run with the full minimum execution record. */
+/**
+ * One run with the full minimum execution record (run detail, S2-65). Adds
+ * evidenceSources: the run's evidence source ids as readable references
+ * ("EV-001 Legacy source code package v1.1"). Secrets are never part of a run.
+ */
 export const getPromptRun = async (runId) => {
   const run = runs.find((r) => r.id === runId);
-  return run ? respond(toRunRow(run)) : fail(`Unknown run "${runId}"`);
+  if (!run) return fail(`Unknown run "${runId}"`);
+  const evidenceBaseline = evidenceBaselinesMock.find(
+    (b) => b.projectId === run.projectId && b.version === run.evidence?.version
+  );
+  const evidenceSources = (run.evidence?.sources || []).map((id) => {
+    const source = evidenceBaseline?.sources.find((s) => s.id === id);
+    return source ? formatEvidenceReference(source) : id;
+  });
+  return respond({ ...toRunRow(run), evidenceSources });
 };
 
 // ── Run pre-checks (Screen D, S2-64) ───────────────────────────────────
