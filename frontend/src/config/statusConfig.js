@@ -63,6 +63,10 @@ export const STATUS_CONFIG = {
   pinned: { label: "Pinned", tone: "success" },
   "missing eligible prompt": { label: "Missing eligible prompt", tone: "danger" }, // execution blocked
   "retired – action needed": { label: "Retired – action needed", tone: "warning" },
+
+  // Approved action run type (S2-64).
+  "test run": { label: "Test run", tone: "warning" },
+  "production run": { label: "Production run", tone: "info" },
 };
 
 // Unknown statuses fall back to neutral grey and show the text as given.

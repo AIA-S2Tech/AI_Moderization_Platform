@@ -15,8 +15,9 @@ import {
 //   footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button>Create</Button></>}>
 //   …form…
 // </Modal>
-const Modal = ({ isOpen, onClose, title, children, footer, size = "md" }) => (
-  <ChakraModal isOpen={isOpen} onClose={onClose} size={size} isCentered>
+// scrollBehavior "inside": a tall body scrolls while the title and footer stay in view.
+const Modal = ({ isOpen, onClose, title, children, footer, size = "md", scrollBehavior = "outside" }) => (
+  <ChakraModal isOpen={isOpen} onClose={onClose} size={size} isCentered scrollBehavior={scrollBehavior}>
     <ModalOverlay />
     <ModalContent
       bg="bg.surface"

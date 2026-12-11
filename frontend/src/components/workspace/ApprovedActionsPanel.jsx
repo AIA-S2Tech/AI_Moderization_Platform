@@ -1,7 +1,8 @@
 // ApprovedActionsPanel (T-15).
 // "APPROVED ACTIONS" title in the workspace theme colour + one ActionListItem per
-// action in config/workspaces.js. Click → ConfirmDialog "Run '<action>'?" →
-// workspace service → Toast. The list comes only from config.
+// action in config/workspaces.js. Click → ActionRunPanel (S2-64: pre-checks, project
+// parameters, test / production run, effective instructions) → Run → Toast.
+// The list comes only from config.
 // Scope (S2-14): an action that only out-of-scope deliverables use is disabled, with a
 // tooltip (naming them when known). Shared prerequisite actions stay available when an
 // in-scope deliverable needs them; actions no deliverable uses are never restricted.
@@ -17,7 +18,7 @@
 //                      disabled. Not given = nothing disabled.
 //   title            : section title (default "Approved Actions")
 //   onActionComplete : optional (artifact, action) => void – after a successful run,
-//                      e.g. reload Recent Artifacts
+//                      e.g. reload Recent Artifacts (artifact is null for a test run)
 //   ...rest          : props for the outer box
 //
 // Example:
@@ -26,10 +27,8 @@
 import React, { useState } from "react";
 import { Box, Text, Tooltip, VStack, VisuallyHidden } from "@chakra-ui/react";
 import ActionListItem from "../common/ActionListItem";
-import ConfirmDialog from "../common/ConfirmDialog";
-import { useAppToast } from "../common/Toast";
+import ActionRunPanel from "./ActionRunPanel";
 import { getWorkspaceConfig } from "../../config/workspaces";
-import { runWorkspaceAction } from "../../services/workspace.service";
 
 const titleColor = { navy: "navy.800", red: "red.500" };
 
@@ -48,29 +47,10 @@ const ApprovedActionsPanel = ({
   ...rest
 }) => {
   const config = getWorkspaceConfig(workspaceId);
-  const toast = useAppToast();
-  const [pendingAction, setPendingAction] = useState(null); // waiting for confirm
-  const [runningId, setRunningId] = useState(null); // service call in progress
+  const [pendingAction, setPendingAction] = useState(null); // run panel open for this action
 
   if (!config) return null;
   const theme = config.theme === "red" ? "red" : "navy";
-
-  const runAction = async () => {
-    const action = pendingAction;
-    setPendingAction(null);
-    setRunningId(action.id);
-    try {
-      const artifact = await runWorkspaceAction(workspaceId, action);
-      toast.success(`'${action.label}' started – "${artifact.name}" added to Recent Artifacts.`);
-      if (onActionComplete) onActionComplete(artifact, action);
-    } catch (err) {
-      // 4xx: the API says why (e.g. the action is out of scope); otherwise a general message.
-      const reason = err && err.status >= 400 && err.status < 500 ? err.message : "Please try again.";
-      toast.error(`Couldn't run '${action.label}'. ${reason}`);
-    } finally {
-      setRunningId(null);
-    }
-  };
 
   return (
     <Box {...rest}>
@@ -96,7 +76,7 @@ const ApprovedActionsPanel = ({
               label={action.label}
               tone={theme}
               // Disabled until the scope is known (avoids running a disabled action).
-              isDisabled={!disabledActions || runningId !== null || Boolean(disabledText)}
+              isDisabled={!disabledActions || Boolean(disabledText)}
               onClick={() => disabledActions && !disabledText && setPendingAction(action)}
             />
           );
@@ -127,13 +107,14 @@ const ApprovedActionsPanel = ({
         </Text>
       )}
 
-      <ConfirmDialog
+      {/* Only enabled actions open it, so the action is in the project scope. */}
+      <ActionRunPanel
         isOpen={Boolean(pendingAction)}
         onClose={() => setPendingAction(null)}
-        onConfirm={runAction}
-        title={pendingAction ? `Run '${pendingAction.label}'?` : ""}
-        message="The AI workflow will create a new artifact with status 'Generated' in this workspace."
-        confirmLabel="Run"
+        workspaceId={workspaceId}
+        action={pendingAction}
+        scope={{ inScope: true }}
+        onRunComplete={(run, artifact) => onActionComplete && artifact && onActionComplete(artifact, pendingAction)}
       />
     </Box>
   );

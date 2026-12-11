@@ -213,16 +213,61 @@ export const promptTemplatesMock = [
 // Several prompts per deliverable (System Overview has a generation and a
 // revision prompt); one prompt can serve several deliverables.
 // actionLabel only for actions not in config/workspaces.js yet.
+// requiredInputs (S2-64): what must exist before the action may run – the "Required
+// inputs" pre-check:
+//   "evidence-baseline"       : an authorized evidence baseline for the project
+//   "accepted:<deliverableId>": the accepted artifact of that deliverable (e.g. to revise it)
+// Mock-only field: the DB has no column for it – the backend derives required inputs from
+// prompt_version_parameters (is_required) and records the ones used in action_run_inputs.
 export const promptMappingsMock = [
-  { deliverableId: "system-overview", actionId: "generate-system-overview", familyId: "PRM-LD-001", templateIds: ["TPL-LD-001"] },
-  { deliverableId: "application-component-inventory", actionId: "generate-application-inventory", familyId: "PRM-LD-002", templateIds: ["TPL-LD-002"] },
-  { deliverableId: "evidence-gap-analysis", actionId: "identify-evidence-gaps", familyId: "PRM-LD-003", templateIds: ["TPL-LD-003"] },
+  {
+    deliverableId: "system-overview",
+    actionId: "generate-system-overview",
+    familyId: "PRM-LD-001",
+    templateIds: ["TPL-LD-001"],
+    requiredInputs: ["evidence-baseline"],
+  },
+  {
+    deliverableId: "application-component-inventory",
+    actionId: "generate-application-inventory",
+    familyId: "PRM-LD-002",
+    templateIds: ["TPL-LD-002"],
+    requiredInputs: ["evidence-baseline"],
+  },
+  {
+    deliverableId: "evidence-gap-analysis",
+    actionId: "identify-evidence-gaps",
+    familyId: "PRM-LD-003",
+    templateIds: ["TPL-LD-003"],
+    requiredInputs: ["evidence-baseline"],
+  },
   {
     deliverableId: "system-overview",
     actionId: "revise-system-overview",
     actionLabel: "Revise System Overview",
     familyId: "PRM-COM-001",
     templateIds: ["TPL-LD-001"],
+    requiredInputs: ["evidence-baseline", "accepted:system-overview"],
+  },
+];
+
+// ── Evidence baseline (S2-64 – run pre-checks and project parameters) ──
+// The authorized set of evidence versions an action runs on ("Evidence: v1.1" on
+// Screen 4). Only approved evidence is in it; the sources are the evidence references
+// passed to the AI as project parameters. Illustrative records.
+// DB: no baseline table – the sources are VALIDATED evidence_items of the project
+// (version = evidence_items.version_label); a run records each one in action_run_inputs
+// (input_type EVIDENCE).
+export const evidenceBaselinesMock = [
+  {
+    projectId: PROJECT_ID,
+    version: "v1.1",
+    authorized: true,
+    sources: [
+      { id: "EV-001", name: "Legacy source code package", version: "1.1" },
+      { id: "EV-002", name: "Background documentation", version: "1.1" },
+      { id: "EV-003", name: "Database definitions", version: "1.1" },
+    ],
   },
 ];
 

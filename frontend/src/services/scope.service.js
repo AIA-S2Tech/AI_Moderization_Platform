@@ -28,7 +28,7 @@ import {
 } from "../config/methodology";
 import { todayDate } from "../utils/date";
 import { toCapabilityCode, toStatusLabel, toWorkspaceKey } from "../utils/apiFormat";
-import { USE_MOCKS, apiGet, apiRequest, getCurrentProjectId, projectPath, setCurrentProjectId } from "./apiClient";
+import { USE_MOCKS, apiGet, apiPost, apiRequest, getCurrentProjectId, projectPath, setCurrentProjectId } from "./apiClient";
 
 // Small delay so loading states are visible and behave like a real request.
 const MOCK_DELAY_MS = 300;
@@ -90,14 +90,18 @@ const toProject = (p) => ({
   status: toStatusLabel(p.status),
 });
 
+// Scope version from the API → the shape the scope screens use (labels, user names).
+// null stays null (no open draft).
 const toScopeVersion = (v) =>
   v && {
     id: v.id,
     version: v.version,
     title: v.title,
-    status: toStatusLabel(v.status),
+    status: toStatusLabel(v.status), // DRAFT → "Draft", ACTIVE → "Active", SUPERSEDED → "Superseded"
     reason: v.reason || "",
     effectiveDate: v.effectiveDate,
+    requestedBy: v.requestedByName,
+    authorizedBy: v.authorizedByName,
     deliverableIds: v.deliverableIds,
     workspaces: v.workspaces,
     totalWorkspaces: v.totalWorkspaces,
@@ -319,23 +323,6 @@ export const getMethodologyDeliverables = async ({ methodologyVersion } = {}) =>
   USE_MOCKS ? respond(clone(getDeliverablesByCapability())) : api.getMethodologyDeliverables({ methodologyVersion });
 
 // ── Scope ──────────────────────────────────────────────────────────────
-
-// Scope version from the API → the shape the scope screens use (labels, user names).
-const toScopeVersion = (row) => ({
-  id: row.id,
-  version: row.version,
-  title: row.title,
-  status: toStatusLabel(row.status), // DRAFT → "Draft", ACTIVE → "Active", SUPERSEDED → "Superseded"
-  deliverableIds: row.deliverableIds,
-  reason: row.reason || "",
-  effectiveDate: row.effectiveDate,
-  requestedBy: row.requestedByName,
-  authorizedBy: row.authorizedByName,
-  workspaces: row.workspaces,
-  totalWorkspaces: row.totalWorkspaces,
-  deliverables: row.deliverables,
-  totalDeliverables: row.totalDeliverables,
-});
 
 /** Active scope and the open draft (null when there is none), each with counters. */
 export const getProjectScope = async () =>
