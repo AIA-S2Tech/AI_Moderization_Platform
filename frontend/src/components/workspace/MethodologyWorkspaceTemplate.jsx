@@ -4,7 +4,8 @@
 //   Card: WorkspaceHeader + Tabs (Overview, Deliverables, Actions, Artifacts, Evidence, SME Tasks, Issues)
 //     Overview     → WorkspaceOverviewTab (T-18)
 //     Deliverables → WorkspaceDeliverablesTab (S2-13): in-scope / out-of-scope deliverables
-//     Actions    → ApprovedActionsPanel (left) + RecentArtifactsTable (right) + SummaryStatsRow (bottom)
+//     Actions    → ApprovedActionsPanel (left) + RecentArtifactsTable (right), RunHistoryPanel
+//                  (execution history + run details, S2-65), SummaryStatsRow (bottom)
 //     Artifacts / Evidence → RepositoryPanel, compact, filtered to this capability (T-19)
 //     SME Tasks / Issues   → EmptyState placeholder (T-20)
 // A workspace with no deliverables in the project scope still opens (e.g. from a
@@ -45,6 +46,7 @@ import WorkspaceDeliverablesTab from "./WorkspaceDeliverablesTab";
 import ApprovedActionsPanel from "./ApprovedActionsPanel";
 import RecentArtifactsTable from "./RecentArtifactsTable";
 import SummaryStatsRow from "./SummaryStatsRow";
+import RunHistoryPanel from "./RunHistoryPanel";
 import { DEFAULT_WORKSPACE_TAB, WORKSPACE_TABS, getWorkspaceConfig } from "../../config/workspaces";
 import { getWorkspace } from "../../services/workspace.service";
 import { ROUTES } from "../../config/routes";
@@ -144,6 +146,16 @@ const MethodologyWorkspaceTemplate = ({
                 isLoading={showLoading}
               />
             </Grid>
+            {/* Screen D part 2 (S2-65): runs of this workspace's actions, with run details */}
+            <Box px="cardPadding" pb="cardPadding">
+              <RunHistoryPanel
+                workspaceId={workspaceId}
+                refreshKey={reloadCount}
+                isReadOnly={isReadOnly}
+                disabledActions={disabledActions}
+                onRunComplete={reload}
+              />
+            </Box>
             <Box borderTop="1px solid" borderColor="border.default">
               <SummaryStatsRow
                 workspaceId={workspaceId}

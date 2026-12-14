@@ -114,7 +114,8 @@ const ApprovedActionsPanel = ({
         workspaceId={workspaceId}
         action={pendingAction}
         scope={{ inScope: true }}
-        onRunComplete={(run, artifact) => onActionComplete && artifact && onActionComplete(artifact, pendingAction)}
+        // Also after a test run (artifact null), so the execution history shows it (S2-65).
+        onRunComplete={(run, artifact) => onActionComplete && onActionComplete(artifact, pendingAction)}
       />
     </Box>
   );
