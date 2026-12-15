@@ -24,6 +24,10 @@
 //   onSelectionChange : optional (selectedIds) => void
 //   onFilterClick  : optional () => void – the filter icon button next to the dropdowns
 //   refreshKey     : change it (e.g. a counter) to reload the list after an add
+//   loadItems      : optional ({ capability }) => Promise<rows> – loads the list instead of
+//                    services/repository.service.js (e.g. the Evidence v1.0 service, S3-03)
+//   footer         : optional content under the table, above the pagination
+//                    (e.g. "Review selected" on the Evidence page)
 //   ...rest        : props for the outer SectionCard (w, h, mt, etc.)
 //
 // Examples:
@@ -41,7 +45,8 @@ import TableToolbar from "../common/TableToolbar";
 import DataTable, { compareValues } from "../common/DataTable";
 import Pagination from "../common/Pagination";
 import Button from "../common/Button";
-import StatusBadge from "../common/StatusBadge";
+import RepoStatusBadge from "../common/RepoStatusBadge";
+import DisplayIdChip from "../common/DisplayIdChip";
 import FileTypeIcon from "../common/FileTypeIcon";
 import RowActionMenu from "../common/RowActionMenu";
 import EmptyState from "../common/EmptyState";
@@ -59,8 +64,10 @@ const displayValue = (column, row) => {
   return value == null ? "" : String(value);
 };
 
-const renderCell = (column, row) => {
+const renderCell = (column, row, repositoryKey) => {
   switch (column.type) {
+    case "displayId":
+      return <DisplayIdChip id={row[column.key]} size="sm" />;
     case "file":
       return (
         <Flex align="center" gap={2} minW={0}>
@@ -71,7 +78,8 @@ const renderCell = (column, row) => {
         </Flex>
       );
     case "status":
-      return <StatusBadge status={row[column.key]} size="sm" />;
+      // A status code ("VALIDATED") shows its repository label; a label is shown as is.
+      return <RepoStatusBadge repository={repositoryKey} status={row[column.key]} size="sm" />;
     case "date":
       return formatDate(row[column.key]);
     default:
@@ -103,6 +111,8 @@ const RepositoryPanel = ({
   onSelectionChange,
   onFilterClick,
   refreshKey,
+  loadItems,
+  footer,
   ...rest
 }) => {
   const config = typeof repository === "string" ? getRepositoryConfig(repository) : repository;
@@ -119,13 +129,16 @@ const RepositoryPanel = ({
     let isCurrent = true; // ignore a slow response that arrives after props changed
     setIsLoading(true);
     setError(null);
-    getRepositoryItems(repositoryKey, { capability })
+    const load = loadItems ? loadItems({ capability }) : getRepositoryItems(repositoryKey, { capability });
+    load
       .then((data) => isCurrent && setItems(data))
       .catch((err) => isCurrent && setError(err))
       .finally(() => isCurrent && setIsLoading(false));
     return () => {
       isCurrent = false;
     };
+    // loadItems is left out on purpose: an inline function is new each render and must not reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repositoryKey, capability, refreshKey, reloadCount]);
 
   // ── View state: tab, search / filters, sort, page, selection ───────
@@ -187,9 +200,9 @@ const RepositoryPanel = ({
         align: c.align,
         sortable: c.sortable,
         sortValue: sortValueOf(c),
-        render: (row) => renderCell(c, row),
+        render: (row) => renderCell(c, row, repositoryKey),
       }));
-  }, [config, activeTab, hideCapability]);
+  }, [config, activeTab, hideCapability, repositoryKey]);
 
   const filters = useMemo(() => {
     if (!config) return [];
@@ -354,6 +367,12 @@ const RepositoryPanel = ({
         minWidth={compact ? "560px" : "640px"}
         ariaLabel={`${config.title} items`}
       />
+
+      {footer && (
+        <Box px={compact ? 3 : "cardPadding"} py={3} borderTop="1px solid" borderColor="border.default">
+          {footer}
+        </Box>
+      )}
 
       {!error && (
         <Box px={compact ? 3 : "cardPadding"} py={3} borderTop="1px solid" borderColor="border.default">
