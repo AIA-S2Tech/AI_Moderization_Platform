@@ -74,7 +74,54 @@ export const STATUS_CONFIG = {
   accepted: { label: "Accepted", tone: "success" },
   "previous output": { label: "Previous output", tone: "muted" },
   "test only": { label: "Test only", tone: "warning" },
+
+  // Repositories v1.0 (S3-02). "In Review", "Generated", "Certified" and "Superseded" are above.
+  // Evidence intake status.
+  "pending review": { label: "Pending Review", tone: "warning" },
+  "approved for use": { label: "Approved for Use", tone: "success" },
+  "on hold": { label: "On Hold", tone: "neutral" },
+  rejected: { label: "Rejected", tone: "danger" },
+  // Artifact status.
+  available: { label: "Available", tone: "info" },
+  "revision required": { label: "Revision Required", tone: "purple" },
+  escalated: { label: "Escalated", tone: "danger" }, // blocks certification
+  reviewed: { label: "Reviewed", tone: "success" },
+  // Certified knowledge status.
+  "decision ready": { label: "Decision Ready", tone: "success" },
+  withdrawn: { label: "Withdrawn", tone: "muted" }, // kept for history, never reused
 };
+
+// Status code (database) → label shown, per repository (S3-02). RepoStatusBadge reads it,
+// so a page can pass either the code ("VALIDATED") or the label ("Approved for Use").
+// Codes come from s2tech_schema_v3_ADD_ONLY_extra_changes_postgresql.sql.
+export const REPOSITORY_STATUSES = {
+  evidence: {
+    IN_REVIEW: "Pending Review",
+    VALIDATED: "Approved for Use",
+    ON_HOLD: "On Hold",
+    REJECTED: "Rejected",
+    SUPERSEDED: "Superseded",
+  },
+  artifacts: {
+    GENERATED: "Generated",
+    AVAILABLE: "Available", // supporting files
+    IN_REVIEW: "In Review",
+    REVISION_REQUIRED: "Revision Required",
+    ESCALATED: "Escalated",
+    READY_FOR_CERTIFICATION: "Reviewed",
+    CERTIFIED: "Certified",
+  },
+  certified: {
+    CERTIFIED: "Certified",
+    DECISION_READY: "Decision Ready",
+    SUPERSEDED: "Superseded",
+    WITHDRAWN: "Withdrawn",
+  },
+};
+
+// Label for a repository status code; anything else (already a label, unknown) is returned as is.
+export const getRepositoryStatusLabel = (repository, status) =>
+  (REPOSITORY_STATUSES[repository] || {})[status] || status;
 
 // Unknown statuses fall back to neutral grey and show the text as given.
 export const DEFAULT_STATUS_TONE = "neutral";

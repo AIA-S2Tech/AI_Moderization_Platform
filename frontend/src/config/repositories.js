@@ -197,3 +197,14 @@ export const REPOSITORY_CONFIG = {
 };
 
 export const getRepositoryConfig = (key) => REPOSITORY_CONFIG[key] || null;
+
+// Display ID prefix per repository (S3-02): EV-001, AR-001. The backend generates the
+// ID (display_id column); this helper only formats a running number the same way.
+export const DISPLAY_ID_PREFIXES = {
+  [REPOSITORY_KEYS.EVIDENCE]: "EV",
+  [REPOSITORY_KEYS.ARTIFACTS]: "AR",
+};
+
+/** formatDisplayId("evidence", 1) → "EV-001" */
+export const formatDisplayId = (repository, number) =>
+  `${DISPLAY_ID_PREFIXES[repository]}-${String(number).padStart(3, "0")}`;
