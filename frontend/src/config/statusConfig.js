@@ -89,6 +89,15 @@ export const STATUS_CONFIG = {
   // Certified knowledge status.
   "decision ready": { label: "Decision Ready", tone: "success" },
   withdrawn: { label: "Withdrawn", tone: "muted" }, // kept for history, never reused
+
+  // Evidence package files (S3-07 FileManifestTree). "Failed" is above.
+  extracted: { label: "Extracted", tone: "success" },
+  skipped: { label: "Skipped", tone: "neutral" },
+  pending: { label: "Pending", tone: "neutral" },
+  excluded: { label: "Excluded", tone: "warning" }, // left out of AI use, with a reason
+  // Evidence security scan / processing (S3-06, S3-08).
+  quarantined: { label: "Quarantined", tone: "danger" },
+  processing: { label: "Processing", tone: "info" },
 };
 
 // Status code (database) → label shown, per repository (S3-02). RepoStatusBadge reads it,

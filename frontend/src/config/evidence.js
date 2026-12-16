@@ -6,34 +6,9 @@
 import { REPOSITORY_CONFIG, REPOSITORY_KEYS } from "./repositories";
 import { REPOSITORY_STATUSES } from "./statusConfig";
 
-// Dropdown options of the Upload Evidence pop-up (T-62). UploadEvidenceModal reads them,
-// so adding a type, source or classification is a config change only.
-export const EVIDENCE_OPTIONS = {
-  types: [
-    { value: "SOURCE_CODE", label: "Source Code" },
-    { value: "DOCUMENT", label: "Document" },
-    { value: "ARCHITECTURE", label: "Architecture" },
-    { value: "REQUIREMENTS", label: "Requirements" },
-    { value: "DATA_MODEL", label: "Data Model" },
-    { value: "PROCEDURE", label: "Procedure" },
-    { value: "INTERFACE", label: "Interface" },
-    { value: "TEST", label: "Test" },
-    { value: "POLICY", label: "Policy" },
-    { value: "MEETING_NOTES", label: "Meeting Notes" },
-  ],
-  sources: [
-    { value: "CLIENT", label: "Client" },
-    { value: "S2TECH", label: "S2Tech" },
-    { value: "THIRD_PARTY", label: "Third Party" },
-  ],
-  classifications: [
-    { value: "CONFIDENTIAL", label: "Confidential" },
-    { value: "INTERNAL", label: "Internal" },
-    { value: "PUBLIC", label: "Public" },
-  ],
-};
-
 // ── Evidence Repository v1.0 (S3-01) ──────────────────────────────────────
+// (The T-62 type / source / classification dropdowns were replaced by the v1.0 upload
+// fields in S3-06: category, source / provenance, version, known limitations.)
 
 // The 8 categories of the design (Evidence p7). Packages are categorized, not every file.
 // Codes: lookup_values category EVIDENCE_TYPE (SOURCE_CODE existed; the other 7 come
@@ -93,6 +68,41 @@ export const INTAKE_CHECKLIST = [
   { key: "security_checks", label: "Required security checks passed" },
   { key: "limitations_recorded", label: "Known limitations recorded" },
 ];
+
+// Security scan result (evidence_items.security_status). QUARANTINED files cannot be used.
+export const SECURITY_STATUS = {
+  NOT_SCANNED: "NOT_SCANNED",
+  CLEAN: "CLEAN",
+  QUARANTINED: "QUARANTINED",
+  FAILED: "FAILED",
+};
+
+// Package processing result (evidence_items.ingestion_status). PARTIAL / FAILED are
+// reported, never hidden.
+export const INGESTION_STATUS = {
+  NOT_STARTED: "NOT_STARTED",
+  PROCESSING: "PROCESSING",
+  COMPLETE: "COMPLETE",
+  PARTIAL: "PARTIAL",
+  FAILED: "FAILED",
+};
+
+// One file of a package manifest (evidence_package_files.extraction_status).
+export const EXTRACTION_STATUS = {
+  PENDING: "PENDING",
+  EXTRACTED: "EXTRACTED",
+  FAILED: "FAILED",
+  SKIPPED: "SKIPPED",
+};
+
+// Upload rules and texts of Screen 2 (Evidence p2).
+export const EVIDENCE_UPLOAD = {
+  rule: "Upload does not authorize AI use - saved as Pending Review.",
+  recordNote:
+    "System records evidence ID, uploader, timestamp, file manifest and security / processing status. New versions retain prior originals.",
+  dropTitle: "Choose files or ZIP package",
+  dropHint: "Preserve original archive and internal paths.",
+};
 
 // Evidence baseline status (evidence_baselines.status). Authorized baselines never change.
 export const EVIDENCE_BASELINE_STATUS = {

@@ -4,12 +4,18 @@ import { FiUploadCloud } from "react-icons/fi";
 import { UPLOAD_LIMITS } from "../../config/upload";
 
 const getExtension = (name) => name.split(".").pop().toLowerCase();
+const isZip = (file) => getExtension(file.name) === "zip";
 
 // Drag & drop + browse, multiple files, type / size checks from config/upload.js.
 // The page gets the accepted files via onFilesChange and can show upload
 // progress per file with 'progress' = { [fileName]: 0-100 }. e.g.
 // <FileUpload onFilesChange={setFiles} progress={{ "JCL_Procedures.pdf": 100 }} />
-const FileUpload = ({ onFilesChange, progress = {} }) => {
+//
+// Optional (S3-06, Evidence upload):
+//   title, hint  : texts in the drop area, e.g. "Choose files or ZIP package"
+//   zipAlone     : a ZIP package must be uploaded on its own – single files or a batch of
+//                  documents, or exactly one ZIP (never a ZIP together with other files)
+const FileUpload = ({ onFilesChange, progress = {}, title, hint, zipAlone = false }) => {
   const { allowedTypes, maxSizeMB } = UPLOAD_LIMITS;
   const inputRef = useRef(null);
   const [files, setFiles] = useState([]);
@@ -21,11 +27,16 @@ const FileUpload = ({ onFilesChange, progress = {} }) => {
     const rejected = [];
 
     Array.from(fileList).forEach((file) => {
+      const chosen = [...files, ...accepted];
       if (!allowedTypes.includes(getExtension(file.name))) {
         rejected.push(`${file.name} – file type not allowed`);
       } else if (file.size > maxSizeMB * 1024 * 1024) {
         rejected.push(`${file.name} – file larger than ${maxSizeMB} MB`);
-      } else if (!files.some((f) => f.name === file.name)) {
+      } else if (chosen.some((f) => f.name === file.name)) {
+        // already in the list
+      } else if (zipAlone && chosen.length > 0 && (isZip(file) || chosen.some(isZip))) {
+        rejected.push(`${file.name} – a ZIP package is uploaded on its own; remove the other files first`);
+      } else {
         accepted.push(file);
       }
     });
@@ -68,6 +79,11 @@ const FileUpload = ({ onFilesChange, progress = {} }) => {
         onDrop={handleDrop}
       >
         <Icon as={FiUploadCloud} boxSize="28px" color="navy.800" mb={2} aria-hidden="true" />
+        {title && (
+          <Text fontSize="lg" fontWeight="bold" color="text.primary" mb={1}>
+            {title}
+          </Text>
+        )}
         <Text fontSize="md" color="text.primary">
           Drag & drop files here or{" "}
           <chakra.button
@@ -84,6 +100,11 @@ const FileUpload = ({ onFilesChange, progress = {} }) => {
         <Text fontSize="sm" color="text.muted" mt={1}>
           {allowedTypes.join(", ")} · max {maxSizeMB} MB each
         </Text>
+        {hint && (
+          <Text fontSize="sm" color="text.secondary" mt={1}>
+            {hint}
+          </Text>
+        )}
         <input
           ref={inputRef}
           type="file"
