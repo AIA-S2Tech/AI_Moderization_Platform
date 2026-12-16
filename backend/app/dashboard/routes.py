@@ -25,6 +25,7 @@ from flask_jwt_extended import jwt_required
 from extensions import db
 from app.core.models import Project
 from app.dashboard.models import ProjectCapability, ProjectMetric
+from app.repositories.evidence_versions import latest_version_ids
 from app.repositories.models import Artifact, CertifiedItem, EvidenceItem
 from app.scope.progress import capabilities, project_progress
 from app.workspaces.models import OPEN_ISSUE_STATUSES, OPEN_SME_TASK_STATUSES, Issue, SmeTask
@@ -119,7 +120,7 @@ def get_dashboard(project_id):
         "keyMetrics": {m.metric_key: m.value for m in metrics},
         "lastUpdated": _iso(max((m.as_of for m in metrics), default=None)),
         "repositories": {
-            "evidence": _repository(EvidenceItem, project.id, EvidenceItem.deleted_at.is_(None)),
+            "evidence": _repository(EvidenceItem, project.id, EvidenceItem.id.in_(latest_version_ids(project.id))),
             "artifacts": _repository(Artifact, project.id, Artifact.deleted_at.is_(None)),
             "certified": _repository(CertifiedItem, project.id),
         },

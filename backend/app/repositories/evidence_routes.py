@@ -1,7 +1,9 @@
 # Evidence APIs. All routes need a valid access token (Authorization: Bearer …).
 #
 #   GET    /api/projects/:projectId/evidence                 list (search, filters, date range, paging, sort)
-#   POST   /api/projects/:projectId/evidence                 upload one file + metadata (multipart/form-data)
+#   POST   /api/projects/:projectId/evidence                 upload files or a ZIP, or a new version (multipart/form-data)
+#   GET    /api/projects/:projectId/evidence/:id             one version, with all versions of the item
+#   GET    /api/projects/:projectId/evidence/:id/manifest    the files inside a ZIP package
 #   GET    /api/projects/:projectId/evidence/:id/download    download the stored original
 #   DELETE /api/projects/:projectId/evidence/:id             soft delete – row and file are kept unchanged
 #
@@ -10,6 +12,11 @@
 # `evidence_capabilities`. Type, source, classification and status are codes
 # (SOURCE_CODE, CLIENT, …); responses also carry the label to show.
 # Soft-deleted evidence is hidden from the list and cannot be downloaded or deleted again.
+#
+# Upload never authorizes use (S3-10): everything is saved as Pending Review (IN_REVIEW).
+# A new version is a new row; the earlier version keeps its status until the new one is
+# approved. The list shows the newest version of each item. Every version shows the same
+# EV ID - see evidence_versions.py. Security checks and the ZIP file list: evidence_inspection.py.
 
 import logging
 from datetime import date, datetime, time, timedelta, timezone
@@ -17,23 +24,31 @@ from datetime import date, datetime, time, timedelta, timezone
 from flask import Blueprint, current_app, jsonify, request, send_file
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from marshmallow import ValidationError
-from sqlalchemy import or_
 from sqlalchemy.orm import joinedload, selectinload
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from extensions import db
 from app.core.models import Capability, Project
 from app.repositories.constants import NEW_EVIDENCE_STATUS, STORAGE_PROVIDER
+from app.repositories.evidence_inspection import inspect_file
+from app.repositories.evidence_versions import (
+    display_ids,
+    item_versions,
+    latest_version_ids,
+    lock_item,
+    version_chain,
+)
 from app.repositories.models import (
     CLASSIFICATION,
     EVIDENCE_SOURCE,
     EVIDENCE_TYPE,
     EvidenceItem,
+    EvidencePackageFile,
     File,
     LookupValue,
     evidence_capabilities,
 )
-from app.repositories.schemas import EvidenceSchema, EvidenceUploadSchema
+from app.repositories.schemas import EvidenceSchema, EvidenceUploadSchema, PackageFileSchema
 from app.repositories.storage import (
     delete_stored_file,
     file_extension,
@@ -53,6 +68,7 @@ MAX_PAGE_SIZE = 100
 # ?sort= value → column. Keys match the frontend column keys (config/repositories.js).
 SORT_COLUMNS = {
     "name": EvidenceItem.name,
+    "category": EvidenceItem.evidence_type,
     "type": EvidenceItem.evidence_type,
     "source": EvidenceItem.source,
     "dateAdded": EvidenceItem.created_at,
@@ -61,6 +77,8 @@ SORT_COLUMNS = {
     "version": EvidenceItem.version_label,
 }
 DEFAULT_SORT = "dateAdded"
+DISPLAY_ID_SORT = "displayId"         # sorts on the number of the item's first version
+DEFAULT_CLASSIFICATION = "CONFIDENTIAL"
 
 
 def _error(message, status, details=None):
@@ -102,9 +120,11 @@ def _start_of_day(day):
     return datetime.combine(day, time.min, tzinfo=timezone.utc)
 
 
-def _evidence_schema(many=False):
+def _dump_evidence(project_id, items):
+    """Rows for one or more evidence items of a project, as a list."""
     labels = LookupValue.labels(EVIDENCE_TYPE, EVIDENCE_SOURCE, CLASSIFICATION)
-    return EvidenceSchema(many=many, labels=labels, has_file=_has_stored_file)
+    ids = display_ids(project_id, [item.id for item in items])
+    return EvidenceSchema(many=True, labels=labels, has_file=_has_stored_file, display_ids=ids).dump(items)
 
 
 def _has_stored_file(file):
@@ -129,7 +149,7 @@ def _active_evidence(project_id, evidence_id):
 
 @evidence_bp.errorhandler(RequestEntityTooLarge)
 def _too_large(_err):
-    return _error(f"File is larger than {current_app.config['EVIDENCE_MAX_FILE_MB']} MB.", 413)
+    return _error(f"The upload is larger than {current_app.config['EVIDENCE_MAX_BATCH_MB']} MB in total.", 413)
 
 
 # ── List ────────────────────────────────────────────────────────────────
@@ -138,17 +158,18 @@ def _too_large(_err):
 def list_evidence(project_id):
     """
     Query parameters (all optional):
-      search      text in the name, or the type / source label (case-insensitive)
-      type        evidence type code, e.g. SOURCE_CODE
+      search      text in the name or the evidence ID, e.g. EV-001 (case-insensitive)
+      category    evidence category code, e.g. SOURCE_CODE (`type` does the same)
       source      source code, e.g. CLIENT
       capability  workspace code, e.g. legacy-discovery (workspace Evidence tab)
-      status      status code, e.g. VALIDATED
+      status      intake status code, e.g. VALIDATED
+      versions    latest (default) – the newest version of each item; all – every version
       dateFrom    YYYY-MM-DD, inclusive (Date Added)
       dateTo      YYYY-MM-DD, inclusive
       page        1-based, default 1
       pageSize    default 10, max 100
-      sort        name | type | source | dateAdded | status | classification | version
-                  (default dateAdded)
+      sort        displayId | name | category | source | dateAdded | status |
+                  classification | version (default dateAdded)
       direction   asc | desc (default desc for dateAdded, asc otherwise)
     """
     if not _project_exists(project_id):
@@ -163,35 +184,34 @@ def list_evidence(project_id):
             raise ValidationError({"dateFrom": ["Must be on or before dateTo."]})
 
         sort = request.args.get("sort") or DEFAULT_SORT
-        if sort not in SORT_COLUMNS:
-            raise ValidationError({"sort": [f"Must be one of: {', '.join(SORT_COLUMNS)}."]})
+        if sort != DISPLAY_ID_SORT and sort not in SORT_COLUMNS:
+            raise ValidationError({"sort": [f"Must be one of: {DISPLAY_ID_SORT}, {', '.join(SORT_COLUMNS)}."]})
         direction = (request.args.get("direction") or ("desc" if sort == "dateAdded" else "asc")).lower()
         if direction not in ("asc", "desc"):
             raise ValidationError({"direction": ["Must be asc or desc."]})
+        versions = request.args.get("versions") or "latest"
+        if versions not in ("latest", "all"):
+            raise ValidationError({"versions": ["Must be latest or all."]})
     except ValidationError as err:
         return _error("Invalid query parameters", 400, err.messages)
 
-    query = EvidenceItem.query.filter_by(project_id=project_id, deleted_at=None)
+    # The chain gives every version the ID of the item's first version.
+    chain = version_chain(project_id)
+    query = EvidenceItem.query.join(chain, chain.c.id == EvidenceItem.id).filter(EvidenceItem.deleted_at.is_(None))
+    if versions == "latest":
+        query = query.filter(EvidenceItem.id.in_(latest_version_ids(project_id)))
 
     search = (request.args.get("search") or "").strip()
     if search:
-        # Type and source are codes; match the search against their labels too, each
-        # column only against its own lookup list.
         # autoescape: "%" and "_" typed by the user are matched literally, not as wildcards.
-        def label_codes(category):
-            return db.session.query(LookupValue.code).filter(
-                LookupValue.category == category,
-                LookupValue.label.icontains(search, autoescape=True),
-            )
-
         query = query.filter(
-            or_(
+            db.or_(
                 EvidenceItem.name.icontains(search, autoescape=True),
-                EvidenceItem.evidence_type.in_(label_codes(EVIDENCE_TYPE)),
-                EvidenceItem.source.in_(label_codes(EVIDENCE_SOURCE)),
+                chain.c.display_id.icontains(search, autoescape=True),
             )
         )
     for param, column in (
+        ("category", EvidenceItem.evidence_type),
         ("type", EvidenceItem.evidence_type),
         ("source", EvidenceItem.source),
         ("status", EvidenceItem.status),
@@ -212,14 +232,18 @@ def list_evidence(project_id):
     if date_to:
         query = query.filter(EvidenceItem.created_at < _start_of_day(date_to + timedelta(days=1)))
 
-    column = SORT_COLUMNS[sort]
+    column = chain.c.root_no if sort == DISPLAY_ID_SORT else SORT_COLUMNS[sort]
     order = column.desc() if direction == "desc" else column.asc()
     # Tie-break on id so paging is stable when many rows share a value.
     tie = EvidenceItem.id.desc() if direction == "desc" else EvidenceItem.id.asc()
 
     total = query.count()
     items = (
-        query.options(joinedload(EvidenceItem.file), selectinload(EvidenceItem.capabilities))
+        query.options(
+            joinedload(EvidenceItem.file),
+            joinedload(EvidenceItem.uploader),
+            selectinload(EvidenceItem.capabilities),
+        )
         .order_by(order, tie)
         .offset((page - 1) * page_size)
         .limit(page_size)
@@ -227,7 +251,7 @@ def list_evidence(project_id):
     )
 
     return jsonify({
-        "data": _evidence_schema(many=True).dump(items),
+        "data": _dump_evidence(project_id, items),
         "pagination": {
             "page": page,
             "pageSize": page_size,
@@ -238,63 +262,61 @@ def list_evidence(project_id):
 
 
 # ── Upload ──────────────────────────────────────────────────────────────
-@evidence_bp.route("", methods=["POST"])
-@jwt_required()
-def upload_evidence(project_id):
-    """
-    multipart/form-data:
-      file            the evidence file (one per request)
-      type            evidence type code (lookup EVIDENCE_TYPE), e.g. SOURCE_CODE
-      source          source code (lookup EVIDENCE_SOURCE), e.g. CLIENT
-      classification  classification code (lookup CLASSIFICATION), e.g. CONFIDENTIAL
-      version         version label, e.g. v1.0
-      capability      workspace code, e.g. legacy-discovery
-      description     optional
-    Creates the `files` row first, then the `evidence_items` row (status IN_REVIEW)
-    tagged with the workspace.
-    """
-    if not _project_exists(project_id):
-        return _error("Project not found", 404)
+def _check_files(uploads):
+    """Problem with the uploaded files, or None. Names the file when there are several."""
+    config = current_app.config
+    allowed, max_mb = config["EVIDENCE_ALLOWED_EXTENSIONS"], config["EVIDENCE_MAX_FILE_MB"]
+    if not uploads:
+        return ["A file is required."]
+    if len(uploads) > config["EVIDENCE_MAX_BATCH_FILES"]:
+        return [f"Upload at most {config['EVIDENCE_MAX_BATCH_FILES']} files at a time."]
 
-    upload = request.files.get("file")
-    try:
-        metadata = upload_schema.load(request.form.to_dict())
-    except ValidationError as err:
-        metadata, errors = None, dict(err.messages)
-    else:
-        errors = {}
-
-    name = original_name(upload.filename) if upload else ""
-    if not upload or not name:
-        errors["file"] = ["A file is required."]
-    else:
-        allowed = current_app.config["EVIDENCE_ALLOWED_EXTENSIONS"]
-        max_mb = current_app.config["EVIDENCE_MAX_FILE_MB"]
+    problems = []
+    for upload in uploads:
+        name = original_name(upload.filename)
         size = file_size(upload)
         if len(name) > 255:
-            errors["file"] = ["File name must be 255 characters or fewer."]
+            problem = "File name must be 255 characters or fewer."
         elif file_extension(name) not in allowed:
-            errors["file"] = [f"File type not allowed. Allowed: {', '.join(sorted(allowed))}."]
+            problem = f"File type not allowed. Allowed: {', '.join(sorted(allowed))}."
         elif size == 0:
-            errors["file"] = ["File is empty."]
+            problem = "File is empty."
         elif size > max_mb * 1024 * 1024:
-            errors["file"] = [f"File is larger than {max_mb} MB."]
+            problem = f"File is larger than {max_mb} MB."
+        else:
+            continue
+        problems.append(f"{name[:100]}: {problem}" if len(uploads) > 1 else problem)
+    return problems or None
 
-    if errors:
-        return _error("Invalid upload", 400, errors)
 
-    user_id = _current_user_id()
-    try:
-        key, sha256, size = save_upload(upload, project_id, "EVIDENCE")
-    except OSError:
-        logging.exception("Saving the evidence file failed (project %s)", project_id)
-        return _error("Upload failed. Please try again.", 500)
-    try:
-        now = datetime.now(timezone.utc)
-        stored = File(
+def _same_version(a, b):
+    # "v1.1" and "1.1" are the same version.
+    return a.strip().lower().removeprefix("v") == b.strip().lower().removeprefix("v")
+
+
+def _new_evidence(project_id, user_id, upload, name, metadata, previous, stored_keys):
+    """Store one file and build its evidence row. Adds the storage key to stored_keys as
+    soon as the file is on disk, so the caller can clean up."""
+    config = current_app.config
+    file_name = original_name(upload.filename)
+    key, sha256, size = save_upload(upload, project_id, "EVIDENCE")
+    stored_keys.append(key)
+    checks = inspect_file(
+        upload.stream, file_name, config["EVIDENCE_PACKAGE_MAX_FILES"], config["EVIDENCE_PACKAGE_MAX_UNPACKED_MB"]
+    )
+
+    def value(field, attribute, default=None):
+        # What was sent; else the previous version's value; else the default.
+        if metadata[field] is not None:
+            return metadata[field]
+        return getattr(previous, attribute) if previous else default
+
+    evidence = EvidenceItem(
+        project_id=project_id,
+        file=File(
             project_id=project_id,
-            original_name=name,
-            extension=file_extension(name),
+            original_name=file_name,
+            extension=file_extension(file_name),
             mime_type=upload.mimetype or "application/octet-stream",
             size_bytes=size,
             sha256=sha256,
@@ -302,32 +324,178 @@ def upload_evidence(project_id):
             storage_key=key,
             repository_type="EVIDENCE",
             upload_status="AVAILABLE",
-            verified_at=now,
+            verified_at=datetime.now(timezone.utc),
             uploaded_by=user_id,
-        )
-        evidence = EvidenceItem(
-            project_id=project_id,
-            file=stored,
-            name=name,
-            evidence_type=metadata["type"],
-            source=metadata["source"],
-            classification=metadata["classification"],
-            version_label=metadata["version"],
-            status=NEW_EVIDENCE_STATUS,
-            description=metadata["description"],
-            uploaded_by=user_id,
-        )
+        ),
+        name=name,
+        evidence_type=value("category", "evidence_type"),
+        source=value("source", "source"),
+        provenance=value("provenance", "provenance"),
+        classification=value("classification", "classification", DEFAULT_CLASSIFICATION),
+        version_label=metadata["version"],
+        status=NEW_EVIDENCE_STATUS,
+        description=value("description", "description"),
+        limitations=value("limitations", "limitations"),
+        security_status=checks.security_status,
+        ingestion_status=checks.ingestion_status,
+        supersedes_id=previous.id if previous else None,
+        uploaded_by=user_id,
+        package_files=[EvidencePackageFile(**row) for row in checks.files],
+    )
+    if checks.findings or checks.messages:
+        evidence.metadata_ = {"processing": {"findings": checks.findings, "messages": checks.messages}}
+    if metadata["capability"]:
         evidence.capabilities.append(Capability.query.filter_by(code=metadata["capability"]).one())
-        db.session.add(evidence)
+    elif previous:
+        evidence.capabilities.extend(previous.capabilities)
+    return evidence
+
+
+@evidence_bp.route("", methods=["POST"])
+@jwt_required()
+def upload_evidence(project_id):
+    """
+    multipart/form-data:
+      file            the evidence file; repeat the field to upload several files at once
+      version         version label (required), e.g. 1.1
+      category        category code (lookup EVIDENCE_TYPE), e.g. SOURCE_CODE. Required
+      source          source code (lookup EVIDENCE_SOURCE), e.g. CLIENT. Required
+      name            evidence name; default the file name. With several files each item is
+                      named "<name> - <file name>"
+      provenance      source / provenance in words, e.g. "S2Tech - synthetic test system"
+      limitations     known limitations
+      description, classification (default CONFIDENTIAL), capability (workspace code)
+      parentId        evidence id: the file is a new version of that item. One file only.
+                      Fields left out, category and source included, are taken from the
+                      previous version
+    Always saved as Pending Review (IN_REVIEW): uploading does not authorize use. A ZIP keeps
+    its original archive; its files are listed in evidence_package_files. An unsafe file is
+    saved as QUARANTINED, and what could not be read is reported - both still return 201.
+    Returns the stored item, or { data: [items] } for several files. Several files are
+    stored together or not at all.
+    """
+    if not _project_exists(project_id):
+        return _error("Project not found", 404)
+
+    # One request may carry several files, so it can be larger than the app-wide limit.
+    request.max_content_length = (current_app.config["EVIDENCE_MAX_BATCH_MB"] + 1) * 1024 * 1024
+    uploads = [f for f in request.files.getlist("file") if original_name(f.filename)]
+
+    try:
+        metadata, errors = upload_schema.load(request.form.to_dict()), {}
+    except ValidationError as err:
+        metadata, errors = None, dict(err.messages)
+
+    file_errors = _check_files(uploads)
+    if file_errors:
+        errors["file"] = file_errors
+
+    previous = None
+    if metadata and metadata["parentId"] is not None:
+        if len(uploads) > 1:
+            errors["file"] = ["Upload one file for a new version."]
+        previous = _active_evidence(project_id, metadata["parentId"])
+        if not previous:
+            errors["parentId"] = ["Evidence not found."]
+        elif not errors:
+            # Always continue from the newest version, whichever one the user had open.
+            lock_item(previous)
+            versions = item_versions(previous)
+            previous = versions[0]
+            if any(_same_version(v.version_label, metadata["version"]) for v in versions):
+                errors["version"] = [f"Version {metadata['version']} already exists."]
+
+    names = []
+    if metadata and not errors:
+        for upload in uploads:
+            file_name = original_name(upload.filename)
+            if metadata["name"] and len(uploads) > 1:
+                names.append(f"{metadata['name']} - {file_name}")
+            else:
+                names.append(metadata["name"] or (previous.name if previous else file_name))
+        if any(len(name) > 255 for name in names):
+            errors["name"] = ["The evidence name together with the file name must be 255 characters or fewer."]
+
+    if errors:
+        db.session.rollback()  # releases the version lock
+        return _error("Invalid upload", 400, errors)
+
+    user_id = _current_user_id()
+    stored_keys, items = [], []
+    try:
+        for upload, name in zip(uploads, names):
+            evidence = _new_evidence(project_id, user_id, upload, name, metadata, previous, stored_keys)
+            db.session.add(evidence)
+            db.session.flush()  # one at a time: EV numbers follow the order of the files
+            items.append(evidence)
         db.session.commit()
     except Exception:
         db.session.rollback()
-        delete_stored_file(key)  # don't leave an orphan file behind
+        for key in stored_keys:
+            delete_stored_file(key)  # don't leave orphan files behind
         logging.exception("Evidence upload failed (project %s)", project_id)
         return _error("Upload failed. Please try again.", 500)
 
-    logging.info("Evidence %s uploaded to project %s by user %s", evidence.id, project_id, user_id)
-    return jsonify(_evidence_schema().dump(evidence)), 201
+    for evidence in items:
+        logging.info(
+            "Evidence %s uploaded to project %s by user %s (security %s, ingestion %s)",
+            evidence.id, project_id, user_id, evidence.security_status, evidence.ingestion_status,
+        )
+    rows = _dump_evidence(project_id, items)
+    return jsonify(rows[0] if len(rows) == 1 else {"data": rows}), 201
+
+
+# ── Details and package contents ────────────────────────────────────────
+@evidence_bp.route("/<int:evidence_id>", methods=["GET"])
+@jwt_required()
+def get_evidence(project_id, evidence_id):
+    """One version of an evidence item, plus:
+      versions   every version of the item, newest first; isCurrent = the newest
+      package    { total, byStatus: { EXTRACTED: 10, … }, excluded } – null when it is not a ZIP
+    """
+    evidence = _active_evidence(project_id, evidence_id)
+    if not evidence:
+        return _error("Evidence not found", 404)
+
+    versions = item_versions(evidence)
+    rows = _dump_evidence(project_id, versions)
+    body = next(row for row in rows if row["id"] == evidence.id)
+    fields = ("id", "version", "status", "statusLabel", "fileName", "uploadedByName", "createdAt")
+    body["versions"] = [
+        {**{field: row[field] for field in fields}, "isCurrent": index == 0} for index, row in enumerate(rows)
+    ]
+
+    counts = dict(
+        db.session.query(EvidencePackageFile.extraction_status, db.func.count())
+        .filter_by(evidence_item_id=evidence.id)
+        .group_by(EvidencePackageFile.extraction_status)
+        .all()
+    )
+    body["package"] = None
+    if evidence.file.extension == "zip":
+        body["package"] = {
+            "total": sum(counts.values()),
+            "byStatus": counts,
+            "excluded": EvidencePackageFile.query.filter_by(evidence_item_id=evidence.id, is_excluded=True).count(),
+        }
+    return jsonify(body), 200
+
+
+@evidence_bp.route("/<int:evidence_id>/manifest", methods=["GET"])
+@jwt_required()
+def get_manifest(project_id, evidence_id):
+    """The files inside a ZIP package, by path: { evidenceId, displayId, version, fileName, files }.
+    files is empty when the evidence is not a ZIP or the ZIP could not be read."""
+    evidence = _active_evidence(project_id, evidence_id)
+    if not evidence:
+        return _error("Evidence not found", 404)
+    return jsonify({
+        "evidenceId": evidence.id,
+        "displayId": display_ids(project_id, [evidence.id])[evidence.id],
+        "version": evidence.version_label,
+        "fileName": evidence.file.original_name,
+        "files": PackageFileSchema(many=True).dump(evidence.package_files),
+    }), 200
 
 
 # ── Download ────────────────────────────────────────────────────────────
@@ -337,6 +505,9 @@ def download_evidence(project_id, evidence_id):
     evidence = _active_evidence(project_id, evidence_id)
     if not evidence:
         return _error("Evidence not found", 404)
+
+    if evidence.security_status == "QUARANTINED":
+        return _error("This file is quarantined and cannot be downloaded", 409)
 
     stored = evidence.file
     if stored.upload_status != "AVAILABLE":

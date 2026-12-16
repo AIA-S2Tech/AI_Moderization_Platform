@@ -1,7 +1,9 @@
 # Repository models: Evidence, Working / Generated Artifact and Certified Knowledge
-# repositories, matching the team lead's Database Design v2 script
-# (s2tech_schema_FOR_ALEMBIC_57tables_postgresql.sql, run on each database by hand -
-# there is no migration for these tables in the repo). Keep in step with that script.
+# repositories, matching the team lead's scripts, run on each database by hand in this order
+# (there is no migration for these tables in the repo). Keep in step with them.
+#   1. s2tech_schema_FOR_ALEMBIC_57tables_postgresql.sql
+#   2. s2tech_schema_v3_ADD_ONLY_extra_changes_postgresql.sql (S3-09: the tables marked v3
+#      and the new columns - without it these models fail with "column does not exist")
 #
 #   lookup_values             – dropdown lists (evidence type, source, classification, artifact type)
 #   files                     – one row per stored file (the bytes live in storage, never in PostgreSQL)
@@ -15,19 +17,53 @@
 #   certified_items           – an exact artifact version that passed validation, with a frozen file copy
 #   certified_item_approvals  – approvers recorded for a certified item
 #   certified_item_sources    – which evidence a certified item is based on
+#   artifact_reviews          – a reviewer's findings and recommendation on one version
+#   evidence_intake_reviews      (v3) – intake decisions on evidence (insert only)
+#   evidence_package_files       (v3) – the files inside an uploaded ZIP, with exclusions
+#   evidence_baselines           (v3) – a fixed list of approved evidence versions
+#   evidence_baseline_items      (v3) – the evidence versions in a baseline
+#   artifact_review_assignments  (v3) – one reviewer asked to review one version
+#   artifact_review_files        (v3) – files attached to an assignment or a review
+#   artifact_dispositions        (v3) – the project lead's decision on a version (insert only)
 #
 # Columns hold codes (IN_REVIEW, SOURCE_CODE, …); the labels shown in the UI come from
-# lookup_values or the *_LABELS maps below. Defaults, timestamps and the rules on stored
+# lookup_values or status_maps.py. Defaults, timestamps and the rules on stored
 # files (immutable once AVAILABLE, certified copies never deleted) are enforced by the
 # database - see the script's triggers.
 #
-# Not modelled yet: artifacts.action_run_id (→ action_runs) is a plain column until the
-# action run model exists.
+# Some v3 triggers change OTHER rows. After the flush, db.session.refresh() the object
+# before reading it:
+#   evidence_intake_reviews insert → evidence_items status, validated_by / _at, limitations
+#   artifact_reviews insert/update → artifact_review_assignments.status
+#   artifact_dispositions insert   → artifacts.status (and an artifact_status_history row)
+#
+# action_run_id columns point to action_runs (app/workspaces/models.py). The database
+# enforces those foreign keys; they are plain columns here so this module does not
+# depend on the workspaces module. The same goes for artifacts.deliverable_id
+# (→ deliverables, app/scope/models.py).
 
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from extensions import db
 from app.core.models import _created_at, _in_list, _updated_at
+from app.repositories.status_maps import (
+    ARTIFACT_ORIGIN_LABELS,
+    ARTIFACT_PROVENANCE_LABELS,
+    ARTIFACT_STATUS_LABELS,
+    ARTIFACT_VERSION_ORIGIN_LABELS,
+    CERTIFIED_STATUS_LABELS,
+    DISPOSITION_LABELS,
+    EVIDENCE_BASELINE_STATUS_LABELS,
+    EVIDENCE_INGESTION_LABELS,
+    EVIDENCE_SECURITY_LABELS,
+    EVIDENCE_STATUS_LABELS,
+    INTAKE_DECISION_LABELS,
+    PACKAGE_FILE_STATUS_LABELS,
+    REVIEW_ASSIGNMENT_STATUS_LABELS,
+    REVIEW_FILE_KIND_LABELS,
+    REVIEW_RECOMMENDATION_LABELS,
+    REVIEW_STATUS_LABELS,
+)
 
 # ── Codes ───────────────────────────────────────────────────────────────
 # lookup_values categories
@@ -41,29 +77,18 @@ FILE_STORAGE_PROVIDERS = ("LOCAL", "DO_SPACES", "S3", "AZURE_BLOB", "GCS")
 FILE_UPLOAD_STATUSES = ("PENDING", "AVAILABLE", "FAILED", "DELETED")
 FILE_INTEGRITY_RESULTS = ("OK", "MISMATCH", "MISSING")
 
-EVIDENCE_STATUS_LABELS = {
-    "IN_REVIEW": "In Review",
-    "PENDING_SME": "Pending SME",
-    "VALIDATED": "Validated",
-    "REJECTED": "Rejected",
-}
-ARTIFACT_ORIGINS = ("AI_GENERATED", "PRACTITIONER")
-ARTIFACT_STATUS_LABELS = {
-    "DRAFT": "Draft",
-    "GENERATED": "Generated",
-    "IN_REVIEW": "In Review",
-    "PENDING_SME": "Pending SME",
-    "REVISED": "Revised",
-    "READY_FOR_CERTIFICATION": "Ready for Certification",
-    "CERTIFIED": "Certified",
-    "REJECTED": "Rejected",
-}
-CERTIFIED_STATUS_LABELS = {
-    "CERTIFIED": "Certified",
-    "DECISION_READY": "Decision Ready",
-    "SUPERSEDED": "Superseded",
-}
+REVIEW_STAGES = ("PROFESSIONAL_REVIEW", "SME_VALIDATION", "TECHNICAL_VALIDATION")
 APPROVAL_ROLES = ("PRACTITIONER_LEAD", "SME", "CLIENT_APPROVER")
+
+
+def _code_no():
+    # Running number inside the project; the database trigger sets it on insert.
+    return db.Column(db.Integer, nullable=False, server_default=db.FetchedValue())
+
+
+def _display_id(prefix):
+    # EV-001 / AR-001, generated by the database from code_no (read only).
+    return db.Column(db.String(20), db.Computed(f"'{prefix}-' || lpad(code_no::text, 3, '0')", persisted=True))
 
 
 class LookupValue(db.Model):
@@ -166,11 +191,171 @@ class EvidenceItem(db.Model):
     deleted_at = db.Column(db.DateTime(timezone=True))             # soft delete
     deleted_by = db.Column(db.BigInteger, db.ForeignKey("users.id"))
 
+    # v3 (S3-09)
+    code_no = _code_no()
+    display_id = _display_id("EV")                                 # shown as EV-001
+    provenance = db.Column(db.String(300))                         # e.g. S2Tech - synthetic test system
+    limitations = db.Column(db.Text)                               # known limitations (upload, intake review)
+    security_status = db.Column(db.String(15), nullable=False, server_default="NOT_SCANNED")
+    ingestion_status = db.Column(db.String(15), nullable=False, server_default="NOT_STARTED")
+    revoked_at = db.Column(db.DateTime(timezone=True))             # approval withdrawn; overrides VALIDATED
+    revoked_by = db.Column(db.BigInteger, db.ForeignKey("users.id"))
+    revoke_reason = db.Column(db.String(500))                      # required when revoked
+
     file = db.relationship("File")
     capabilities = db.relationship("Capability", secondary=evidence_capabilities, order_by="Capability.sequence_no")
+    supersedes = db.relationship("EvidenceItem", remote_side=[id])  # the older version this one replaces
+    uploader = db.relationship("User", foreign_keys=[uploaded_by])
+    intake_reviews = db.relationship(
+        "EvidenceIntakeReview",
+        back_populates="evidence",
+        order_by="EvidenceIntakeReview.reviewed_at.desc(), EvidenceIntakeReview.id.desc()",
+        passive_deletes="all",                                     # history: never deleted or detached
+    )
+    package_files = db.relationship(
+        "EvidencePackageFile",
+        back_populates="evidence",
+        order_by="EvidencePackageFile.path",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     __table_args__ = (
         db.CheckConstraint(_in_list("status", EVIDENCE_STATUS_LABELS), name="ck_evidence_items_status"),
+        db.CheckConstraint(_in_list("security_status", EVIDENCE_SECURITY_LABELS), name="ck_evidence_items_security"),
+        db.CheckConstraint(_in_list("ingestion_status", EVIDENCE_INGESTION_LABELS), name="ck_evidence_items_ingestion"),
+        db.CheckConstraint("revoked_at IS NULL OR revoke_reason IS NOT NULL", name="ck_evidence_items_revoked"),
+        db.UniqueConstraint("project_id", "code_no", name="uq_evidence_items_project_code_no"),
+    )
+
+
+class EvidenceIntakeReview(db.Model):
+    """One intake decision on one evidence item. Insert only: the database refuses changes
+    and deletes, and moves the evidence item to the matching status."""
+
+    __tablename__ = "evidence_intake_reviews"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    evidence_item_id = db.Column(db.BigInteger, db.ForeignKey("evidence_items.id"), nullable=False)
+    reviewer_id = db.Column(db.BigInteger, db.ForeignKey("users.id"), nullable=False)
+    decision = db.Column(db.String(12), nullable=False)            # APPROVED, ON_HOLD, REJECTED
+    checklist = db.Column(JSONB, nullable=False)                   # the 7 checklist answers
+    limitations = db.Column(db.Text)
+    reason = db.Column(db.String(1000))                            # required for ON_HOLD and REJECTED
+    bulk_batch_id = db.Column(UUID(as_uuid=True))                  # same value on every row of one bulk review
+    reviewed_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
+
+    evidence = db.relationship("EvidenceItem", back_populates="intake_reviews")
+    reviewer = db.relationship("User")
+
+    __table_args__ = (
+        db.CheckConstraint(_in_list("decision", INTAKE_DECISION_LABELS), name="ck_evidence_intake_reviews_decision"),
+        db.CheckConstraint("decision = 'APPROVED' OR reason IS NOT NULL", name="ck_evidence_intake_reviews_reason"),
+        db.Index("ix_evidence_intake_reviews_item", "evidence_item_id", "reviewed_at"),
+        db.Index(
+            "ix_evidence_intake_reviews_batch", "bulk_batch_id", postgresql_where=db.text("bulk_batch_id IS NOT NULL")
+        ),
+    )
+
+
+class EvidencePackageFile(db.Model):
+    """One file inside an uploaded ZIP (the manifest), with its exclusion or failure."""
+
+    __tablename__ = "evidence_package_files"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    evidence_item_id = db.Column(
+        db.BigInteger, db.ForeignKey("evidence_items.id", ondelete="CASCADE"), nullable=False
+    )
+    path = db.Column(db.String(1000), nullable=False)              # path inside the package, kept exactly
+    size_bytes = db.Column(db.BigInteger)
+    sha256 = db.Column(db.CHAR(64))
+    file_id = db.Column(db.BigInteger, db.ForeignKey("files.id"))  # extracted copy, if any
+    extraction_status = db.Column(db.String(12), nullable=False, server_default="PENDING")
+    failure_reason = db.Column(db.String(500))                     # required when FAILED
+    is_excluded = db.Column(db.Boolean, nullable=False, server_default=db.false())  # blocked from use
+    exclusion_reason = db.Column(db.String(500))                   # these 3 are required when excluded
+    excluded_by = db.Column(db.BigInteger, db.ForeignKey("users.id"))
+    excluded_at = db.Column(db.DateTime(timezone=True))
+
+    evidence = db.relationship("EvidenceItem", back_populates="package_files")
+    file = db.relationship("File")
+
+    __table_args__ = (
+        db.CheckConstraint(
+            _in_list("extraction_status", PACKAGE_FILE_STATUS_LABELS), name="ck_evidence_package_files_status"
+        ),
+        db.CheckConstraint(
+            "extraction_status <> 'FAILED' OR failure_reason IS NOT NULL", name="ck_evidence_package_files_failure"
+        ),
+        db.CheckConstraint(
+            "is_excluded = FALSE OR (exclusion_reason IS NOT NULL AND excluded_by IS NOT NULL"
+            " AND excluded_at IS NOT NULL)",
+            name="ck_evidence_package_files_excluded",
+        ),
+        db.UniqueConstraint("evidence_item_id", "path", name="uq_evidence_package_files_path"),
+        db.Index("ix_evidence_package_files_file", "file_id"),
+    )
+
+
+class EvidenceBaseline(db.Model):
+    """A fixed list of approved evidence versions that runs can use. Once AUTHORIZED the
+    database refuses changes; a new baseline is created instead. One draft per project.
+
+    The database checks an item only when it is ADDED (approved, not revoked, not
+    quarantined). Check the items again before authorizing."""
+
+    __tablename__ = "evidence_baselines"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    project_id = db.Column(db.BigInteger, db.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    baseline_no = db.Column(db.Integer, nullable=False)            # 1, 2, 3 … inside the project
+    version_label = db.Column(db.String(20), nullable=False)       # shown as v1.2
+    status = db.Column(db.String(12), nullable=False, server_default="DRAFT")
+    purpose = db.Column(db.Text)
+    parent_baseline_id = db.Column(db.BigInteger, db.ForeignKey("evidence_baselines.id"))
+    created_by = db.Column(db.BigInteger, db.ForeignKey("users.id"), nullable=False)
+    created_at = _created_at()
+    authorized_by = db.Column(db.BigInteger, db.ForeignKey("users.id"))
+    authorized_at = db.Column(db.DateTime(timezone=True))
+
+    parent = db.relationship("EvidenceBaseline", remote_side=[id])
+    creator = db.relationship("User", foreign_keys=[created_by])
+    authorizer = db.relationship("User", foreign_keys=[authorized_by])
+    items = db.relationship(
+        "EvidenceBaselineItem", back_populates="baseline", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    __table_args__ = (
+        db.CheckConstraint(_in_list("status", EVIDENCE_BASELINE_STATUS_LABELS), name="ck_evidence_baselines_status"),
+        db.CheckConstraint(
+            "status = 'DRAFT' OR (authorized_by IS NOT NULL AND authorized_at IS NOT NULL)",
+            name="ck_evidence_baselines_authorized",
+        ),
+        db.UniqueConstraint("project_id", "baseline_no", name="uq_evidence_baselines_project_no"),
+        db.Index(
+            "ux_evidence_baselines_one_draft", "project_id", unique=True, postgresql_where=db.text("status = 'DRAFT'")
+        ),
+    )
+
+
+class EvidenceBaselineItem(db.Model):
+    """One evidence version selected in a baseline."""
+
+    __tablename__ = "evidence_baseline_items"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    baseline_id = db.Column(
+        db.BigInteger, db.ForeignKey("evidence_baselines.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_item_id = db.Column(db.BigInteger, db.ForeignKey("evidence_items.id"), nullable=False)
+
+    baseline = db.relationship("EvidenceBaseline", back_populates="items")
+    evidence = db.relationship("EvidenceItem")
+
+    __table_args__ = (
+        db.UniqueConstraint("baseline_id", "evidence_item_id", name="uq_evidence_baseline_items_pair"),
+        db.Index("ix_evidence_baseline_items_evidence", "evidence_item_id"),
     )
 
 
@@ -209,7 +394,7 @@ class Artifact(db.Model):
     folder_id = db.Column(db.BigInteger, db.ForeignKey("artifact_folders.id"), index=True)
     name = db.Column(db.String(255), nullable=False)
     artifact_type = db.Column(db.String(40), nullable=False)       # lookup ARTIFACT_TYPE
-    origin = db.Column(db.String(20), nullable=False)              # AI_GENERATED / PRACTITIONER
+    origin = db.Column(db.String(20), nullable=False)              # AI_GENERATED / PRACTITIONER / IMPORTED
     status = db.Column(db.String(30), nullable=False, server_default="GENERATED")
     # Latest version. use_alter: artifacts and artifact_versions point at each other.
     current_version_id = db.Column(
@@ -225,7 +410,18 @@ class Artifact(db.Model):
     deleted_at = db.Column(db.DateTime(timezone=True))             # soft delete
     deleted_by = db.Column(db.BigInteger, db.ForeignKey("users.id"))
 
+    # v3 (S3-09)
+    code_no = _code_no()
+    display_id = _display_id("AR")                                 # shown as AR-001
+    deliverable_id = db.Column(db.BigInteger)                      # → deliverables (Association column)
+    # For supporting files (review notes, change log): the artifact they support.
+    parent_artifact_id = db.Column(db.BigInteger, db.ForeignKey("artifacts.id"))
+    provenance_status = db.Column(db.String(12), nullable=False, server_default="COMPLETE")
+    provenance_note = db.Column(db.String(500))                    # what is known / unknown about its source
+
     capability = db.relationship("Capability")
+    parent = db.relationship("Artifact", remote_side=[id], back_populates="supporting_files")
+    supporting_files = db.relationship("Artifact", back_populates="parent", order_by="Artifact.code_no")
     folder = db.relationship("ArtifactFolder", back_populates="artifacts")
     owner = db.relationship("User", foreign_keys=[owner_id])
     versions = db.relationship(
@@ -247,8 +443,15 @@ class Artifact(db.Model):
     evidence = db.relationship("EvidenceItem", secondary=artifact_evidence_links)
 
     __table_args__ = (
-        db.CheckConstraint(_in_list("origin", ARTIFACT_ORIGINS), name="ck_artifacts_origin"),
+        db.CheckConstraint(_in_list("origin", ARTIFACT_ORIGIN_LABELS), name="ck_artifacts_origin"),
         db.CheckConstraint(_in_list("status", ARTIFACT_STATUS_LABELS), name="ck_artifacts_status"),
+        db.CheckConstraint(_in_list("provenance_status", ARTIFACT_PROVENANCE_LABELS), name="ck_artifacts_provenance"),
+        db.CheckConstraint(
+            "parent_artifact_id IS NULL OR parent_artifact_id <> id", name="ck_artifacts_parent_not_self"
+        ),
+        db.UniqueConstraint("project_id", "code_no", name="uq_artifacts_project_code_no"),
+        db.Index("ix_artifacts_deliverable", "deliverable_id"),
+        db.Index("ix_artifacts_parent", "parent_artifact_id"),
     )
 
 
@@ -264,11 +467,23 @@ class ArtifactVersion(db.Model):
     created_by = db.Column(db.BigInteger, db.ForeignKey("users.id"), nullable=False)
     created_at = _created_at()
 
+    # v3 (S3-09)
+    parent_version_id = db.Column(db.BigInteger, db.ForeignKey("artifact_versions.id"))  # revised from
+    origin = db.Column(db.String(25), nullable=False, server_default="ORIGINAL_GENERATION")
+    action_run_id = db.Column(db.BigInteger)                       # → action_runs; NULL for uploads
+
     artifact = db.relationship("Artifact", back_populates="versions", foreign_keys=[artifact_id])
     file = db.relationship("File")
+    parent_version = db.relationship("ArtifactVersion", remote_side=[id])
 
     __table_args__ = (
+        db.CheckConstraint(_in_list("origin", ARTIFACT_VERSION_ORIGIN_LABELS), name="ck_artifact_versions_origin"),
+        db.CheckConstraint(
+            "parent_version_id IS NULL OR parent_version_id <> id", name="ck_artifact_versions_parent_not_self"
+        ),
         db.UniqueConstraint("artifact_id", "version_label", name="uq_artifact_versions_artifact_id_version_label"),
+        db.Index("ix_artifact_versions_parent", "parent_version_id"),
+        db.Index("ix_artifact_versions_run", "action_run_id"),
     )
 
 
@@ -286,6 +501,146 @@ class ArtifactStatusHistory(db.Model):
     changed_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
 
     artifact = db.relationship("Artifact", back_populates="status_history")
+
+
+class ArtifactReviewAssignment(db.Model):
+    """One reviewer asked to review one exact version. Several reviewers = several rows;
+    each submits independently."""
+
+    __tablename__ = "artifact_review_assignments"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    artifact_id = db.Column(db.BigInteger, db.ForeignKey("artifacts.id", ondelete="CASCADE"), nullable=False)
+    artifact_version_id = db.Column(db.BigInteger, db.ForeignKey("artifact_versions.id"), nullable=False)  # locked
+    reviewer_id = db.Column(db.BigInteger, db.ForeignKey("users.id"), nullable=False)
+    instructions = db.Column(db.Text)
+    due_date = db.Column(db.Date)
+    assigned_by = db.Column(db.BigInteger, db.ForeignKey("users.id"), nullable=False)
+    assigned_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
+    status = db.Column(db.String(12), nullable=False, server_default="ASSIGNED")
+
+    artifact = db.relationship("Artifact")
+    artifact_version = db.relationship("ArtifactVersion")
+    reviewer = db.relationship("User", foreign_keys=[reviewer_id])
+    assigner = db.relationship("User", foreign_keys=[assigned_by])
+    reviews = db.relationship("ArtifactReview", back_populates="assignment", passive_deletes="all")
+    files = db.relationship(
+        "ArtifactReviewFile", back_populates="assignment", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    __table_args__ = (
+        db.CheckConstraint(
+            _in_list("status", REVIEW_ASSIGNMENT_STATUS_LABELS), name="ck_artifact_review_assignments_status"
+        ),
+        db.UniqueConstraint("artifact_version_id", "reviewer_id", name="uq_artifact_review_assignments_pair"),
+        db.Index("ix_artifact_review_assignments_reviewer", "reviewer_id", "status"),
+        db.Index("ix_artifact_review_assignments_artifact", "artifact_id"),
+    )
+
+
+class ArtifactReview(db.Model):
+    """A reviewer's findings and recommendation on one version. The project lead's decision
+    is separate (ArtifactDisposition)."""
+
+    __tablename__ = "artifact_reviews"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    artifact_id = db.Column(
+        db.BigInteger, db.ForeignKey("artifacts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    artifact_version_id = db.Column(db.BigInteger, db.ForeignKey("artifact_versions.id"), nullable=False)
+    review_stage = db.Column(db.String(30), nullable=False, server_default="PROFESSIONAL_REVIEW")
+    reviewer_id = db.Column(db.BigInteger, db.ForeignKey("users.id"), nullable=False, index=True)
+    decision = db.Column(db.String(20))                            # the recommendation; NULL while DRAFT
+    comments = db.Column(db.Text)
+    time_spent_minutes = db.Column(db.Integer)                     # feeds Human Review Hours
+    reviewed_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
+
+    # v3 (S3-09)
+    assignment_id = db.Column(db.BigInteger, db.ForeignKey("artifact_review_assignments.id"))
+    # The database default is SUBMITTED: set DRAFT explicitly when saving a draft.
+    status = db.Column(db.String(10), nullable=False, server_default="SUBMITTED")
+    # The trigger fills it in on submit when it is left out.
+    submitted_at = db.Column(
+        db.DateTime(timezone=True), server_default=db.FetchedValue(), server_onupdate=db.FetchedValue()
+    )
+
+    artifact = db.relationship("Artifact")
+    artifact_version = db.relationship("ArtifactVersion")
+    reviewer = db.relationship("User")
+    assignment = db.relationship("ArtifactReviewAssignment", back_populates="reviews")
+    files = db.relationship(
+        "ArtifactReviewFile", back_populates="review", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    __table_args__ = (
+        db.CheckConstraint(_in_list("review_stage", REVIEW_STAGES), name="ck_artifact_reviews_review_stage"),
+        db.CheckConstraint(_in_list("decision", REVIEW_RECOMMENDATION_LABELS), name="ck_artifact_reviews_decision"),
+        db.CheckConstraint(_in_list("status", REVIEW_STATUS_LABELS), name="ck_artifact_reviews_status"),
+        db.CheckConstraint(
+            "status = 'DRAFT' OR (decision IS NOT NULL AND submitted_at IS NOT NULL)",
+            name="ck_artifact_reviews_submitted",
+        ),
+        db.Index("ix_artifact_reviews_assignment", "assignment_id"),
+    )
+
+
+class ArtifactReviewFile(db.Model):
+    """A file on an assignment (instructions, checklist) or on a review (notes, scorecard) -
+    exactly one of the two."""
+
+    __tablename__ = "artifact_review_files"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    assignment_id = db.Column(
+        db.BigInteger, db.ForeignKey("artifact_review_assignments.id", ondelete="CASCADE")
+    )
+    review_id = db.Column(db.BigInteger, db.ForeignKey("artifact_reviews.id", ondelete="CASCADE"))
+    file_id = db.Column(db.BigInteger, db.ForeignKey("files.id"), nullable=False)
+    kind = db.Column(db.String(12), nullable=False, server_default="SUPPORTING")
+    added_by = db.Column(db.BigInteger, db.ForeignKey("users.id"), nullable=False)
+    added_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
+
+    assignment = db.relationship("ArtifactReviewAssignment", back_populates="files")
+    review = db.relationship("ArtifactReview", back_populates="files")
+    file = db.relationship("File")
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "(assignment_id IS NOT NULL)::int + (review_id IS NOT NULL)::int = 1",
+            name="ck_artifact_review_files_one_owner",
+        ),
+        db.CheckConstraint(_in_list("kind", REVIEW_FILE_KIND_LABELS), name="ck_artifact_review_files_kind"),
+        db.Index("ix_artifact_review_files_assignment", "assignment_id"),
+        db.Index("ix_artifact_review_files_review", "review_id"),
+    )
+
+
+class ArtifactDisposition(db.Model):
+    """The project lead's decision on one version. Insert only: a new decision is a new row.
+    The database moves the artifact to the matching status (ACCEPTED → Reviewed) when it
+    is the current version, and writes the status history."""
+
+    __tablename__ = "artifact_dispositions"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    artifact_id = db.Column(db.BigInteger, db.ForeignKey("artifacts.id", ondelete="CASCADE"), nullable=False)
+    artifact_version_id = db.Column(db.BigInteger, db.ForeignKey("artifact_versions.id"), nullable=False)
+    outcome = db.Column(db.String(20), nullable=False)             # ACCEPTED, REVISION_REQUIRED, ESCALATED
+    summary = db.Column(db.Text)                                   # required unless ACCEPTED
+    follow_up = db.Column(db.Text)
+    decided_by = db.Column(db.BigInteger, db.ForeignKey("users.id"), nullable=False)
+    decided_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
+
+    artifact = db.relationship("Artifact")
+    artifact_version = db.relationship("ArtifactVersion")
+    decider = db.relationship("User")
+
+    __table_args__ = (
+        db.CheckConstraint(_in_list("outcome", DISPOSITION_LABELS), name="ck_artifact_dispositions_outcome"),
+        db.CheckConstraint("outcome = 'ACCEPTED' OR summary IS NOT NULL", name="ck_artifact_dispositions_summary"),
+        db.Index("ix_artifact_dispositions_version", "artifact_version_id", "decided_at"),
+    )
 
 
 # Traceability: which evidence a certified item is based on (many-to-many).
@@ -323,6 +678,13 @@ class CertifiedItem(db.Model):
     updated_at = _updated_at()
     snapshot_file_id = db.Column(db.BigInteger, db.ForeignKey("files.id"), unique=True)  # required (DB check)
 
+    # v3 (S3-09)
+    approved_use = db.Column(db.Text)                              # what it may be used for
+    limitations = db.Column(db.Text)                               # what it must not be used for
+    withdrawn_at = db.Column(db.DateTime(timezone=True))           # these 3 are required when WITHDRAWN
+    withdrawn_by = db.Column(db.BigInteger, db.ForeignKey("users.id"))
+    withdraw_reason = db.Column(db.String(500))
+
     capability = db.relationship("Capability")
     artifact = db.relationship("Artifact")
     artifact_version = db.relationship("ArtifactVersion")
@@ -334,6 +696,11 @@ class CertifiedItem(db.Model):
 
     __table_args__ = (
         db.CheckConstraint(_in_list("status", CERTIFIED_STATUS_LABELS), name="ck_certified_items_status"),
+        db.CheckConstraint(
+            "status <> 'WITHDRAWN' OR (withdrawn_at IS NOT NULL AND withdrawn_by IS NOT NULL"
+            " AND withdraw_reason IS NOT NULL)",
+            name="ck_certified_items_withdrawn",
+        ),
     )
 
 

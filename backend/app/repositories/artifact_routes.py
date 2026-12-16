@@ -28,7 +28,6 @@ from app.repositories.evidence_routes import (
     _project_exists,
 )
 from app.repositories.models import (
-    ARTIFACT_STATUS_LABELS,
     ARTIFACT_TYPE,
     Artifact,
     ArtifactFolder,
@@ -36,10 +35,11 @@ from app.repositories.models import (
     ArtifactVersion,
     LookupValue,
 )
+from app.repositories.status_maps import ARTIFACT_STATUS_LABELS
 
 artifacts_bp = Blueprint("artifacts", __name__)
 
-# The review lifecycle from the task: Generated → In Review → Revised → Ready for Certification.
+# The review lifecycle from S2-32: Generated → In Review → Revised → Reviewed (READY_FOR_CERTIFICATION).
 # Each status can move only to the next one.
 NEXT_STATUS = {
     "GENERATED": "IN_REVIEW",
