@@ -1,13 +1,12 @@
-import React, { useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Flex, HStack, Heading, Stack, Text, useDisclosure } from "@chakra-ui/react";
 import { FiPlus } from "react-icons/fi";
 import RepositoryPanel from "../../components/repository/RepositoryPanel";
 import UploadEvidenceModal from "../../components/repository/UploadEvidenceModal";
 import Button from "../../components/common/Button";
-import { useAppToast } from "../../components/common/Toast";
 import { EVIDENCE_REPOSITORY_CONFIG } from "../../config/evidence";
-import { evidenceDetailsPath } from "../../config/routes";
+import { evidenceBaselinesPath, evidenceDetailsPath, evidenceReviewPath } from "../../config/routes";
 import { getEvidenceProjectId, listEvidence } from "../../services/evidence.service";
 
 // Evidence Repository – Screen 1 (S3-03, Evidence p1).
@@ -17,18 +16,28 @@ import { getEvidenceProjectId, listEvidence } from "../../services/evidence.serv
 // Layout as in the design: plain "Project evidence" heading, Upload evidence as the main
 // button, Evidence baselines next to it, then the table (no coloured panel header).
 //
-// Upload evidence opens Screen 2 (S3-06); a row opens Screen 3, Evidence Details (S3-08).
-// Intake review (Screen 4, S3-14) and Baselines (Screen 5, S3-15) come next – until then
-// those buttons say so.
+// Upload evidence opens Screen 2 (S3-06); a row opens Screen 3, Evidence Details (S3-08);
+// Review selected items opens Screen 4, Intake review, for the selected rows (S3-14);
+// Evidence baselines opens Screen 5 (S3-15).
 const EvidenceRepositoryPage = () => {
   const [selectedIds, setSelectedIds] = useState([]);
   // Changing it makes the panel load the list again (after an upload).
   const [refreshKey, setRefreshKey] = useState(0);
   const upload = useDisclosure();
   const navigate = useNavigate();
-  const toast = useAppToast();
+  const projectId = getEvidenceProjectId();
+  // Last loaded rows, so the selected ids can be turned into display IDs (EV-004) for the link.
+  const rowsRef = useRef([]);
+  const loadItems = useCallback(async () => {
+    const rows = await listEvidence();
+    rowsRef.current = rows;
+    return rows;
+  }, []);
 
-  const notBuiltYet = (screen) => toast.info(`${screen} opens here once that screen is added.`);
+  const reviewSelected = () => {
+    const displayIds = rowsRef.current.filter((r) => selectedIds.includes(r.id)).map((r) => r.displayId);
+    if (displayIds.length) navigate(evidenceReviewPath(projectId, displayIds));
+  };
 
   const footer = (
     <Flex align="center" gap={4} wrap="wrap">
@@ -36,7 +45,7 @@ const EvidenceRepositoryPage = () => {
         variant="outline"
         size="sm"
         isDisabled={selectedIds.length === 0}
-        onClick={() => notBuiltYet("Intake review")}
+        onClick={reviewSelected}
       >
         Review selected items
       </Button>
@@ -51,7 +60,7 @@ const EvidenceRepositoryPage = () => {
           Project evidence
         </Heading>
         <HStack spacing={2}>
-          <Button variant="outline" onClick={() => notBuiltYet("Evidence baselines")}>
+          <Button variant="outline" onClick={() => navigate(evidenceBaselinesPath(projectId))}>
             Evidence baselines
           </Button>
           <Button leftIcon={<FiPlus />} onClick={upload.onOpen}>
@@ -62,12 +71,12 @@ const EvidenceRepositoryPage = () => {
 
       <RepositoryPanel
         repository={EVIDENCE_REPOSITORY_CONFIG}
-        loadItems={listEvidence}
+        loadItems={loadItems}
         showHeader={false}
         showTabs={false}
         footer={footer}
         onSelectionChange={setSelectedIds}
-        onRowClick={(row) => navigate(evidenceDetailsPath(getEvidenceProjectId(), row.displayId))}
+        onRowClick={(row) => navigate(evidenceDetailsPath(projectId, row.displayId))}
         refreshKey={refreshKey}
       />
 

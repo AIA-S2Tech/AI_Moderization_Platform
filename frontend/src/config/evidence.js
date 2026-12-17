@@ -58,16 +58,29 @@ export const INTAKE_DECISION_STATUS = {
 };
 
 // The 7 intake checklist items (Evidence p4). `key` is the field in the stored checklist
-// answers (evidence_intake_reviews.checklist).
+// answers (evidence_intake_reviews.checklist). `required`: must be ticked to Approve for use.
 export const INTAKE_CHECKLIST = [
-  { key: "relevant", label: "Relevant to project and system" },
-  { key: "provenance", label: "Source / provenance documented" },
-  { key: "ai_processing_authorized", label: "Possession and approved AI processing authorized" },
-  { key: "files_accessible", label: "Files accessible; ingestion limitations identified" },
-  { key: "category_version", label: "Category and version appropriate" },
-  { key: "security_checks", label: "Required security checks passed" },
-  { key: "limitations_recorded", label: "Known limitations recorded" },
+  { key: "relevant", label: "Relevant to project and system", required: true },
+  { key: "provenance", label: "Source / provenance documented", required: true },
+  { key: "ai_processing_authorized", label: "Possession and approved AI processing authorized", required: true },
+  { key: "files_accessible", label: "Files accessible; ingestion limitations identified", required: true },
+  { key: "category_version", label: "Category and version appropriate", required: true },
+  { key: "security_checks", label: "Required security checks passed", required: true },
+  { key: "limitations_recorded", label: "Known limitations recorded", required: true },
 ];
+
+// Decision → label in the approval history (same words and colours as the statuses).
+export const INTAKE_DECISION_LABELS = {
+  APPROVED: "Approved for Use",
+  ON_HOLD: "On Hold",
+  REJECTED: "Rejected",
+};
+
+// Texts of Screen 4, Intake review (Evidence p4).
+export const INTAKE_REVIEW_TEXT = {
+  purpose: "Approve suitability and authorization for use, not factual accuracy.",
+  reasonHint: "Record reason for hold or rejection; identify excluded files explicitly.",
+};
 
 // Security scan result (evidence_items.security_status). QUARANTINED files cannot be used.
 export const SECURITY_STATUS = {
@@ -109,6 +122,19 @@ export const EVIDENCE_BASELINE_STATUS = {
   DRAFT: "DRAFT",
   AUTHORIZED: "AUTHORIZED",
   SUPERSEDED: "SUPERSEDED",
+};
+
+export const EVIDENCE_BASELINE_STATUS_LABELS = {
+  DRAFT: "Draft",
+  AUTHORIZED: "Authorized",
+  SUPERSEDED: "Superseded",
+};
+
+// Screen 5 texts (Evidence p5). Only Approved for Use items can be included in a baseline.
+export const EVIDENCE_BASELINE_SELECTION = {
+  INCLUDED: "Included",
+  NOT_INCLUDED: "Not included",
+  NOT_ELIGIBLE: "Not eligible",
 };
 
 // Screen 1 panel (Evidence p1). Extends the Evidence entry of config/repositories.js;

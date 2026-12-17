@@ -207,34 +207,53 @@ export const uploadEvidence = async (upload, { onProgress } = {}) => {
 /**
  * Record an intake review decision on one or more items (bulk review uses one batch).
  * Approval means suitable and authorized for use – not that the content is accurate.
+ * Only Pending Review items can be reviewed. Excluded files are named explicitly, each
+ * with a reason, and are marked on that version's manifest.
  * @param {{ evidenceIds: number[], decision: "APPROVED"|"ON_HOLD"|"REJECTED",
- *           checklist: object, limitations?: string, reason?: string, reviewer?: string }} review
+ *           checklist: object, limitations?: string, reason?: string, reviewer?: string,
+ *           exclusions?: { [evidenceId]: { path: string, reason: string }[] } }} review
  * @returns {Promise<object[]>} the updated records
  */
 export const reviewEvidence = async (review) => {
-  const { evidenceIds = [], decision, checklist = {}, limitations = "", reason = "" } = review || {};
+  const { evidenceIds = [], decision, checklist = {}, limitations = "", reason = "", exclusions = {} } = review || {};
   if (!INTAKE_DECISION_STATUS[decision]) return fail("Choose a review decision.");
   if (DECISIONS_NEEDING_REASON.includes(decision) && !reason.trim()) {
     return fail("Enter a reason for placing evidence on hold or rejecting it.");
   }
-  const targets = evidenceIds.map(findItem);
+  const targets = evidenceIds.map((id) => findItem(id));
   if (!targets.length || targets.some((item) => !item)) return fail("Select the evidence items to review.");
+  const notPending = targets.filter((item) => item.status !== EVIDENCE_STATUS.PENDING_REVIEW);
+  if (notPending.length) {
+    return fail(`Only Pending Review evidence can be reviewed: ${notPending.map((i) => i.displayId).join(", ")} is not.`);
+  }
+  const missingReason = Object.values(exclusions).flat().find((x) => !x.reason || !x.reason.trim());
+  if (missingReason) return fail(`Enter a reason for excluding ${missingReason.path}.`);
 
   const reviewedAt = nowIso();
+  const reviewer = review.reviewer || "You";
   const bulkBatchId = targets.length > 1 ? `batch-${Date.now()}` : null;
   targets.forEach((item) => {
     const status = INTAKE_DECISION_STATUS[decision];
+    const excluded = exclusions[item.id] || [];
     item.status = status;
+    if (limitations.trim()) item.limitations = limitations.trim();
     const current = item.versions.find((v) => v.isCurrent);
-    if (current) current.status = status;
+    if (current) {
+      current.status = status;
+      excluded.forEach((x) => {
+        const file = (current.files || []).find((f) => f.path === x.path);
+        if (file) Object.assign(file, { isExcluded: true, exclusionReason: x.reason.trim(), excludedBy: reviewer, excludedAt: reviewedAt });
+      });
+    }
     item.reviews.unshift({
       decision,
-      reviewer: review.reviewer || "You",
+      reviewer,
       reviewedAt,
       version: item.version,
       checklist: clone(checklist),
-      limitations,
+      limitations: limitations.trim(),
       reason: reason.trim() || null,
+      exclusions: excluded.map((x) => ({ path: x.path, reason: x.reason.trim() })),
       bulkBatchId,
     });
   });
@@ -257,13 +276,19 @@ const nextBaselineVersion = (version) => {
 };
 
 /**
+ * Version the next baseline gets ("Create baseline v1.2 (draft)").
+ * @param {object[]} list – from getEvidenceBaselines (newest first)
+ */
+export const getNextBaselineVersion = (list = []) => nextBaselineVersion(list[0] && list[0].version);
+
+/**
  * Authorize a new evidence baseline: a fixed list of Approved for Use versions.
  * Earlier baselines are never changed.
  * @param {{ evidenceIds: number[], purpose?: string, authorizedBy?: string }} baseline
  * @returns {Promise<object>} the authorized baseline
  */
 export const authorizeEvidenceBaseline = async ({ evidenceIds = [], purpose = "", authorizedBy } = {}) => {
-  const selected = evidenceIds.map(findItem);
+  const selected = evidenceIds.map((id) => findItem(id));
   if (!selected.length || selected.some((item) => !item)) return fail("Select the evidence to include.");
   const notEligible = selected.filter((item) => item.status !== EVIDENCE_STATUS.APPROVED_FOR_USE);
   if (notEligible.length) {
