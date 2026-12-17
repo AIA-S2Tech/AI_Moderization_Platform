@@ -53,6 +53,15 @@ def create_app():
     from app.repositories.evidence_routes import evidence_bp  # T-33
     app.register_blueprint(evidence_bp, url_prefix="/api/projects/<int:project_id>/evidence")
 
+    from app.repositories.evidence_review_routes import evidence_reviews_bp  # S3-16
+    app.register_blueprint(evidence_reviews_bp, url_prefix="/api/projects/<int:project_id>/evidence")
+
+    from app.repositories.evidence_baseline_routes import evidence_baselines_bp  # S3-17
+    app.register_blueprint(evidence_baselines_bp, url_prefix="/api/projects/<int:project_id>/evidence-baselines")
+
+    from app.repositories.evidence_errors import register_error_handlers  # S3-18: readable database blocks
+    register_error_handlers(app)
+
     from app.repositories.artifact_routes import artifacts_bp  # S2-32: /artifacts, /artifact-folders
     app.register_blueprint(artifacts_bp, url_prefix="/api/projects/<int:project_id>")
 

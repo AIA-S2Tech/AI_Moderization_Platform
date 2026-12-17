@@ -9,6 +9,8 @@ from marshmallow import Schema, ValidationError, fields, pre_load, validate, val
 
 from app.core.models import Capability
 from app.projects.schemas import user_display_name
+from app.repositories.evidence_errors import REASON_REQUIRED
+from app.repositories.evidence_rules import not_eligible_reason
 from app.repositories.models import (
     CLASSIFICATION,
     EVIDENCE_SOURCE,
@@ -19,6 +21,8 @@ from app.repositories.status_maps import (
     EVIDENCE_INGESTION_LABELS,
     EVIDENCE_SECURITY_LABELS,
     EVIDENCE_STATUS_LABELS,
+    INTAKE_CHECKLIST,
+    INTAKE_DECISION_LABELS,
     PACKAGE_FILE_STATUS_LABELS,
 )
 
@@ -111,6 +115,8 @@ class EvidenceSchema(Schema):
     ingestionMessages = fields.Function(lambda e: processing_notes(e)["messages"])
     revokedAt = fields.DateTime(attribute="revoked_at")            # approval withdrawn; overrides VALIDATED
     revokeReason = fields.String(attribute="revoke_reason")
+    # Can be put in a baseline: Approved for Use, not revoked, not quarantined.
+    isEligible = fields.Function(lambda e: not_eligible_reason(e) is None)
     capabilities = fields.Function(lambda e: [c.code for c in e.capabilities])
     # The UTC day, the same days the list's dateFrom / dateTo filter on (whatever the
     # database server's time zone is).
@@ -169,3 +175,77 @@ class PackageFileSchema(Schema):
     reason = fields.String(attribute="failure_reason")             # why it was FAILED or SKIPPED
     isExcluded = fields.Boolean(attribute="is_excluded")
     exclusionReason = fields.String(attribute="exclusion_reason")
+
+
+def _strip_text(data):
+    """Trim text values; an empty text becomes None. PostgreSQL cannot store NUL characters."""
+    return {k: (v.replace("\0", "").strip() or None) if isinstance(v, str) else v for k, v in data.items()}
+
+
+class ExcludedFileSchema(Schema):
+    """One file of a ZIP that may not be used."""
+
+    fileId = fields.Integer(required=True, strict=True)            # id from GET /evidence/:id/manifest
+    reason = fields.String(
+        required=True,
+        validate=validate.Length(max=500),
+        error_messages=dict.fromkeys(("required", "null"), "Give a reason for each excluded file."),
+    )
+
+    @pre_load
+    def _strip(self, data, **_kwargs):
+        return _strip_text(data) if isinstance(data, dict) else data
+
+
+class IntakeReviewSchema(Schema):
+    """Body of POST /evidence/:id/reviews."""
+
+    decision = fields.String(required=True, validate=validate.OneOf(list(INTAKE_DECISION_LABELS)))
+    checklist = fields.Dict(keys=fields.String(), load_default=dict)
+    reason = fields.String(load_default=None, allow_none=True, validate=validate.Length(max=1000))
+    limitations = fields.String(load_default=None, allow_none=True, validate=validate.Length(max=2000))
+    excludedFiles = fields.List(fields.Nested(ExcludedFileSchema), load_default=None, allow_none=True)
+
+    @pre_load
+    def _strip(self, data, **_kwargs):
+        return _strip_text(data)
+
+    @validates_schema
+    def _check_review(self, data, **_kwargs):
+        errors = {}
+        approving = data["decision"] == "APPROVED"
+        checklist = data["checklist"]
+        unknown = [key for key in checklist if key not in INTAKE_CHECKLIST]
+        unanswered = [text for key, text in INTAKE_CHECKLIST.items() if not checklist.get(key)]
+        if unknown:
+            errors["checklist"] = [f"Unknown item: {', '.join(unknown)}."]
+        elif any(not isinstance(answer, bool) for answer in checklist.values()):
+            errors["checklist"] = ["Each answer must be true or false."]
+        elif approving and unanswered:
+            errors["checklist"] = [f"Confirm every item before approving: {'; '.join(unanswered)}."]
+        if not approving and not data["reason"]:
+            errors["reason"] = [REASON_REQUIRED]
+        file_ids = [row["fileId"] for row in data["excludedFiles"] or []]
+        if len(set(file_ids)) < len(file_ids):
+            errors["excludedFiles"] = ["A file is listed more than once."]
+        if errors:
+            raise ValidationError(errors)
+
+
+class BulkIntakeReviewSchema(IntakeReviewSchema):
+    """Body of POST /evidence/reviews."""
+
+    evidenceIds = fields.List(
+        fields.Integer(strict=True), required=True, validate=validate.Length(min=1, max=100)
+    )
+
+
+class EvidenceBaselineSchema(Schema):
+    """Body of POST /evidence-baselines and PATCH /evidence-baselines/:id."""
+
+    purpose = fields.String(allow_none=True, validate=validate.Length(max=2000))
+    evidenceIds = fields.List(fields.Integer(strict=True), validate=validate.Length(max=1000))
+
+    @pre_load
+    def _strip(self, data, **_kwargs):
+        return _strip_text(data)

@@ -1,0 +1,72 @@
+# Who may do what with evidence (S3-18).
+#
+# EVIDENCE_PERMISSIONS is the only place with evidence roles. Roles come from
+# project_members.project_role; a user can have several, and one allowed role is enough.
+# Nobody outside the project can do anything, whatever their role elsewhere.
+
+from functools import wraps
+
+from flask_jwt_extended import get_jwt_identity
+
+from extensions import db
+from app.core.models import Project, ProjectMember
+from app.repositories.evidence_errors import error_response
+
+EVIDENCE_PERMISSIONS = {
+    "view": ("LEAD", "PRACTITIONER", "APPROVER", "SME", "CLIENT_VIEWER"),  # list, details, manifest, history
+    "upload": ("LEAD", "PRACTITIONER"),
+    "delete": ("LEAD", "PRACTITIONER"),
+    "review": ("LEAD", "APPROVER"),
+    "edit_baseline_draft": ("LEAD", "PRACTITIONER"),
+    "authorize_baseline": ("LEAD",),
+    "download_original": ("LEAD", "PRACTITIONER", "APPROVER"),
+}
+
+# These roles may approve evidence they uploaded themselves.
+SELF_APPROVAL_ROLES = ("LEAD",)
+
+
+def _roles(project_id):
+    """The signed-in user's roles in the project; empty when they are not a member."""
+    members = ProjectMember.query.filter_by(project_id=project_id, user_id=int(get_jwt_identity()))
+    return {member.project_role for member in members}
+
+
+def can_approve_own_uploads(project_id):
+    return not _roles(project_id).isdisjoint(SELF_APPROVAL_ROLES)
+
+
+def evidence_permissions(project_id):
+    """{ can_upload: true, can_review: false, … } for the signed-in user."""
+    roles = _roles(project_id)
+    return {
+        f"can_{action}": not roles.isdisjoint(allowed)
+        for action, allowed in EVIDENCE_PERMISSIONS.items()
+        if action != "view"
+    }
+
+
+def require_evidence_permission(action):
+    """Route decorator; goes under @jwt_required(). The route must have project_id in its URL."""
+    allowed = EVIDENCE_PERMISSIONS[action]
+
+    def decorator(view):
+        @wraps(view)
+        def wrapper(project_id, *args, **kwargs):
+            roles = _roles(project_id)
+            if not roles:
+                if db.session.get(Project, project_id) is None:
+                    return error_response("Project not found", 404)
+                return error_response("You are not a member of this project.", 403, code="NOT_A_PROJECT_MEMBER")
+            if roles.isdisjoint(allowed):
+                return error_response(
+                    "Your project role does not allow this action.",
+                    403,
+                    {"allowedRoles": list(allowed)},
+                    code="ROLE_NOT_ALLOWED",
+                )
+            return view(project_id, *args, **kwargs)
+
+        return wrapper
+
+    return decorator
