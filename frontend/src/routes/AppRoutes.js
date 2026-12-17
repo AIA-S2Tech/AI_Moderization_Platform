@@ -34,6 +34,8 @@ import ProjectsPage from "../pages/projects/ProjectsPage";
 import ProjectSettingsPage from "../pages/projects/ProjectSettingsPage";
 import PromptAssignmentsPage from "../pages/projects/PromptAssignmentsPage";
 import EvidenceDetailsPage from "../pages/repositories/EvidenceDetailsPage";
+import EvidenceIntakeReviewPage from "../pages/repositories/EvidenceIntakeReviewPage";
+import EvidenceBaselinesPage from "../pages/repositories/EvidenceBaselinesPage";
 
 // Real page components are registered here as they land; anything not listed
 // renders the PlaceholderPage with the title from config/routes.js.
@@ -61,6 +63,9 @@ const PAGE_COMPONENTS = {
   [ROUTES.ADMIN_SETTINGS]: ProjectSettingsPage, // S2-34 – Project Settings › Scope / Scope History
   [ROUTES.PROJECT_PROMPT_ASSIGNMENTS]: PromptAssignmentsPage, // S2-63 – Prompt Management Screen C
   [ROUTES.EVIDENCE_DETAILS]: EvidenceDetailsPage, // S3-08 – Evidence Screen 3
+  [ROUTES.EVIDENCE_INTAKE_REVIEW]: EvidenceIntakeReviewPage, // S3-14 – Evidence Screen 4 (one item)
+  [ROUTES.EVIDENCE_BULK_REVIEW]: EvidenceIntakeReviewPage, // S3-14 – Evidence Screen 4 (bulk)
+  [ROUTES.EVIDENCE_BASELINES]: EvidenceBaselinesPage, // S3-15 – Evidence Screen 5
 };
 
 const Private = ({ children }) => <ProtectedRoute>{children}</ProtectedRoute>;

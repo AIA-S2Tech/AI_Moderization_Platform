@@ -98,6 +98,8 @@ export const STATUS_CONFIG = {
   // Evidence security scan / processing (S3-06, S3-08).
   quarantined: { label: "Quarantined", tone: "danger" },
   processing: { label: "Processing", tone: "info" },
+  // Evidence baseline (S3-15). "Draft" and "Superseded" are above.
+  authorized: { label: "Authorized", tone: "success" },
 };
 
 // Status code (database) → label shown, per repository (S3-02). RepoStatusBadge reads it,

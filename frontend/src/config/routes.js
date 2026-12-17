@@ -27,6 +27,11 @@ export const ROUTES = {
   EVIDENCE_REPOSITORY: "/repositories/evidence",
   // Evidence Details & Package Contents (S3-08); :evidenceId is the display ID, e.g. EV-001.
   EVIDENCE_DETAILS: "/projects/:id/evidence/:evidenceId",
+  // Evidence Intake Review (S3-14): one item, or several from "Review selected items"
+  // (bulk: ?ids=EV-001,EV-004). Evidence Baselines (S3-15).
+  EVIDENCE_INTAKE_REVIEW: "/projects/:id/evidence/:evidenceId/intake-review",
+  EVIDENCE_BULK_REVIEW: "/projects/:id/evidence-intake-review",
+  EVIDENCE_BASELINES: "/projects/:id/evidence-baselines",
   ARTIFACT_REPOSITORY: "/repositories/artifacts",
   CERTIFIED_REPOSITORY: "/repositories/certified",
 
@@ -106,6 +111,11 @@ export const PRIVATE_PAGES = [
 
   // Home › Repositories › Evidence Repository › EV-001 (design: Evidence Repository / EV-001).
   { path: ROUTES.EVIDENCE_DETAILS, title: "Evidence Details", breadcrumb: ":evidenceId", parent: ROUTES.EVIDENCE_REPOSITORY },
+  // … › EV-001 › Intake review (design: Evidence Repository / EV-001 / Intake review).
+  { path: ROUTES.EVIDENCE_INTAKE_REVIEW, title: "Evidence Intake Review", breadcrumb: "Intake review", parent: ROUTES.EVIDENCE_DETAILS },
+  { path: ROUTES.EVIDENCE_BULK_REVIEW, title: "Evidence Intake Review", breadcrumb: "Intake review", parent: ROUTES.EVIDENCE_REPOSITORY },
+  // … › Evidence Repository › Evidence baselines (design: Evidence Repository / Evidence baselines).
+  { path: ROUTES.EVIDENCE_BASELINES, title: "Evidence Baselines", breadcrumb: "Evidence baselines", parent: ROUTES.EVIDENCE_REPOSITORY },
 
   { path: ROUTES.PROJECTS, title: "Projects", breadcrumb: "Projects", parent: ROUTES.DASHBOARD },
   { path: ROUTES.PROJECT_NEW, title: "Create project", breadcrumb: "Create project", parent: ROUTES.PROJECTS },
@@ -132,6 +142,20 @@ export const PRIVATE_PAGES = [
 export const evidenceDetailsPath = (projectId, evidenceId) =>
   generatePath(ROUTES.EVIDENCE_DETAILS, { id: String(projectId), evidenceId: String(evidenceId) });
 
+/**
+ * Intake review of one item, or of several (bulk):
+ * evidenceReviewPath(1, ["EV-004"])           → "/projects/1/evidence/EV-004/intake-review"
+ * evidenceReviewPath(1, ["EV-004", "EV-005"]) → "/projects/1/evidence-intake-review?ids=EV-004,EV-005"
+ */
+export const evidenceReviewPath = (projectId, evidenceIds) =>
+  evidenceIds.length === 1
+    ? generatePath(ROUTES.EVIDENCE_INTAKE_REVIEW, { id: String(projectId), evidenceId: String(evidenceIds[0]) })
+    : `${generatePath(ROUTES.EVIDENCE_BULK_REVIEW, { id: String(projectId) })}?ids=${evidenceIds.join(",")}`;
+
+/** evidenceBaselinesPath(1) → "/projects/1/evidence-baselines" */
+export const evidenceBaselinesPath = (projectId) =>
+  generatePath(ROUTES.EVIDENCE_BASELINES, { id: String(projectId) });
+
 export const findPageByPath = (pathname) =>
   PRIVATE_PAGES.find((p) => matchPath(p.path, pathname)) || null;
 
@@ -143,13 +167,21 @@ export const getBreadcrumbTrail = (pathname) => {
   const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const trail = [];
   let page = findPageByPath(cleanPath);
+  // URL values of the current page (e.g. { id: "1", evidenceId: "EV-001" }); parent pages
+  // with the same parameters get them too, so "EV-001" links to /projects/1/evidence/EV-001.
+  const params = (page && matchPath(page.path, cleanPath)?.params) || {};
   while (page && trail.length < PRIVATE_PAGES.length) {
     // ":familyId" → the value of that URL parameter.
-    const label = page.breadcrumb.startsWith(":")
-      ? matchPath(page.path, cleanPath)?.params[page.breadcrumb.slice(1)]
-      : page.breadcrumb;
-    trail.unshift({ label, path: page.path });
-    page = page.parent ? findPageByPath(page.parent) : null;
+    const label = page.breadcrumb.startsWith(":") ? params[page.breadcrumb.slice(1)] : page.breadcrumb;
+    let path = page.path;
+    try {
+      path = generatePath(page.path, params);
+    } catch {
+      // a parameter the current URL doesn't have – keep the pattern
+    }
+    trail.unshift({ label, path });
+    const parentPath = page.parent;
+    page = parentPath ? PRIVATE_PAGES.find((p) => p.path === parentPath) || findPageByPath(parentPath) : null;
   }
   return trail;
 };

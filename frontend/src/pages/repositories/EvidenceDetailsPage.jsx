@@ -3,11 +3,11 @@
 // Inspect the original evidence: package contents (FileManifestTree), the evidence record
 // (category, source, status, limitations), version history (every version is kept, each
 // with its own files), Download manifest, Download original (authorized users only) and
-// Start intake review (only while Pending Review).
+// Start intake review (only while Pending Review; opens Screen 4, S3-14).
 // Picking a version in the history shows that version's files and status.
 
 import React, { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { Box, Flex, Grid, Heading, Stack, Text } from "@chakra-ui/react";
 import { FiAlertCircle, FiAlertTriangle, FiDownload, FiInfo } from "react-icons/fi";
 import Button from "../../components/common/Button";
@@ -20,6 +20,7 @@ import { useAppToast } from "../../components/common/Toast";
 import VersionHistoryList from "../../components/prompts/VersionHistoryList";
 import { EVIDENCE_STATUS, INGESTION_STATUS, SECURITY_STATUS } from "../../config/evidence";
 import { REPOSITORY_KEYS } from "../../config/repositories";
+import { evidenceReviewPath } from "../../config/routes";
 import { getRepositoryStatusLabel } from "../../config/statusConfig";
 import {
   downloadEvidenceManifest,
@@ -76,6 +77,7 @@ const VersionNote = ({ version }) => {
 
 const EvidenceDetailsPage = () => {
   const { id: projectId, evidenceId } = useParams();
+  const navigate = useNavigate();
   const toast = useAppToast();
   const [record, setRecord] = useState(null);
   const [error, setError] = useState(null);
@@ -152,7 +154,7 @@ const EvidenceDetailsPage = () => {
           </Flex>
         </Box>
         {isPendingReview && (
-          <Button onClick={() => toast.info("Intake review opens here once that screen is added.")}>
+          <Button onClick={() => navigate(evidenceReviewPath(projectId, [record.displayId]))}>
             Start intake review
           </Button>
         )}

@@ -26,6 +26,7 @@ import DashboardComponentsDemo from "./demos/DashboardComponentsDemo";
 import WizardStepperDemo from "./demos/WizardStepperDemo";
 import DependencyCheckPanelDemo from "./demos/DependencyCheckPanelDemo";
 import RepoBadgesDemo from "./demos/RepoBadgesDemo";
+import ReviewComponentsDemo from "./demos/ReviewComponentsDemo";
 
 const demos = [
   { id: "button", label: "Button", Component: ButtonDemo },
@@ -44,6 +45,7 @@ const demos = [
   { id: "wizard-stepper", label: "WizardStepper", Component: WizardStepperDemo },
   { id: "dependency-check-panel", label: "DependencyCheckPanel", Component: DependencyCheckPanelDemo },
   { id: "repo-badges", label: "RepoStatusBadge / DisplayIdChip", Component: RepoBadgesDemo },
+  { id: "review-components", label: "ChecklistPanel / ReasonDialog / HistoryTimeline", Component: ReviewComponentsDemo },
 ];
 
 const UiKitPage = () => (
