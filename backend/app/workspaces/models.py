@@ -3,11 +3,14 @@
 #   sme_tasks           – questions and validation tasks for subject-matter experts
 #   issues              – issues, assumptions, risks, evidence gaps and conflicting evidence
 #   action_runs         – each time someone runs an approved action (Run Action)
+#   action_run_inputs   – the exact inputs of a run: evidence, artifacts, templates, parameters
 #   capability_metrics  – workspace summary numbers produced by AI work (e.g. 1,248 rules extracted)
 #
 # The tables come from the team lead's Database Design v2 script
 # (s2tech_schema_FOR_ALEMBIC_57tables_postgresql.sql), run on each database by hand -
-# there is no migration for them in the repo. Keep these classes in step with that script.
+# there is no migration for them in the repo. Keep these classes in step with that script
+# and with s2tech_schema_v3_ADD_ONLY_extra_changes_postgresql.sql, run after it (S3-09:
+# action_runs.evidence_baseline_id and the last 4 columns of action_run_inputs).
 # updated_at is kept current by the set_updated_at() trigger in the script.
 #
 # artifact_id, evidence_id and action_runs.output_artifact_id point to artifacts /
@@ -38,6 +41,8 @@ OPEN_ISSUE_STATUSES = ("OPEN", "IN_PROGRESS")         # not resolved or closed y
 ACTION_RUN_STATUSES = ("QUEUED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED", "BLOCKED")
 ACTION_RUN_KINDS = ("TEST", "PRODUCTION")                 # a test run does not authorize production use
 ACTION_RUN_REVIEW_STATUSES = ("NOT_REVIEWED", "IN_REVIEW", "VALIDATED", "REJECTED")
+RUN_INPUT_TYPES = ("EVIDENCE", "ARTIFACT_VERSION", "TEMPLATE_VERSION", "PARAMETER", "CERTIFIED_ITEM")
+RUN_INPUT_STATUSES = ("SUPPLIED", "EXCLUDED", "FAILED")   # sent to the AI / not sent / could not be read
 METRIC_UNITS = ("PERCENT", "COUNT", "HOURS", "USD", "TEXT")
 METRIC_TONES = ("DEFAULT", "RED", "AMBER", "GREEN")
 
@@ -151,8 +156,16 @@ class ActionRun(db.Model):
     reviewed_by = db.Column(db.BigInteger, db.ForeignKey("users.id"))
     reviewed_at = db.Column(db.DateTime(timezone=True))
     review_notes = db.Column(db.Text)
+    evidence_baseline_id = db.Column(db.BigInteger)                # FK evidence_baselines.id – baseline the run uses (v3)
 
     action = db.relationship("CapabilityAction")
+    inputs = db.relationship(
+        "ActionRunInput",
+        back_populates="run",
+        order_by="ActionRunInput.id",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     __table_args__ = (
         db.CheckConstraint(_in_list("status", ACTION_RUN_STATUSES), name="ck_action_runs_status"),
@@ -163,6 +176,53 @@ class ActionRun(db.Model):
         db.Index("ix_action_runs_status", "status"),
         db.Index("ix_action_runs_prompt_version", "prompt_version_id"),
         db.Index("ix_action_runs_parent", "parent_run_id"),
+        db.Index("ix_action_runs_evidence_baseline", "evidence_baseline_id"),
+    )
+
+
+class ActionRunInput(db.Model):
+    """One exact input of a run. The database refuses a SUPPLIED input that may not be used:
+    evidence that is not approved, revoked, quarantined or not in the run's baseline, an
+    excluded package file, or a certified item that is superseded or withdrawn."""
+
+    __tablename__ = "action_run_inputs"
+
+    id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    run_id = db.Column(db.BigInteger, db.ForeignKey("action_runs.id", ondelete="CASCADE"), nullable=False)
+    input_type = db.Column(db.String(20), nullable=False)          # says which of the columns below is set
+    evidence_item_id = db.Column(db.BigInteger)                    # FK evidence_items.id
+    artifact_version_id = db.Column(db.BigInteger)                 # FK artifact_versions.id
+    output_template_version_id = db.Column(db.BigInteger)          # FK output_template_versions.id
+    param_key = db.Column(db.String(80))
+    param_value = db.Column(db.Text)                               # never store secrets
+    source_reference = db.Column(db.String(500))
+    input_status = db.Column(db.String(10), nullable=False, server_default="SUPPLIED")
+    status_reason = db.Column(db.String(500))                      # required when EXCLUDED or FAILED
+    evidence_package_file_id = db.Column(db.BigInteger)            # FK evidence_package_files.id – one file of a ZIP
+    certified_item_id = db.Column(db.BigInteger)                   # FK certified_items.id
+
+    run = db.relationship("ActionRun", back_populates="inputs")
+
+    __table_args__ = (
+        db.CheckConstraint(_in_list("input_type", RUN_INPUT_TYPES), name="ck_action_run_inputs_type"),
+        db.CheckConstraint(_in_list("input_status", RUN_INPUT_STATUSES), name="ck_action_run_inputs_status"),
+        db.CheckConstraint(
+            "input_status = 'SUPPLIED' OR status_reason IS NOT NULL", name="ck_action_run_inputs_reason"
+        ),
+        db.CheckConstraint(
+            "(input_type = 'EVIDENCE' AND evidence_item_id IS NOT NULL)"
+            " OR (input_type = 'ARTIFACT_VERSION' AND artifact_version_id IS NOT NULL)"
+            " OR (input_type = 'TEMPLATE_VERSION' AND output_template_version_id IS NOT NULL)"
+            " OR (input_type = 'PARAMETER' AND param_key IS NOT NULL)"
+            " OR (input_type = 'CERTIFIED_ITEM' AND certified_item_id IS NOT NULL)",
+            name="ck_action_run_inputs_target",
+        ),
+        db.Index("ix_action_run_inputs_run", "run_id"),
+        db.Index(
+            "ix_action_run_inputs_certified",
+            "certified_item_id",
+            postgresql_where=db.text("certified_item_id IS NOT NULL"),
+        ),
     )
 
 

@@ -199,14 +199,14 @@ def _copy_stored_file(source, project_id):
 def certify_artifact(project_id):
     """
     JSON body:
-      artifactId     artifact to certify (required) – must be Ready for Certification
+      artifactId     artifact to certify (required) – must be Reviewed (READY_FOR_CERTIFICATION)
       version        certified version label (required), e.g. v1.0
       approverId     user id of the approver (required) – a LEAD, SME or APPROVER member
       certifiedDate  YYYY-MM-DD (required)
       type           item type code (required, lookup ARTIFACT_TYPE), e.g. REPORT
       evidenceIds    source evidence ids (required, at least one)
-    The artifact's current version is certified. 409 if the artifact is not Ready for
-    Certification or that version is already certified.
+    The artifact's current version is certified. 409 if the artifact is not
+    Reviewed or that version is already certified.
     """
     if not _project_exists(project_id):
         return _error("Project not found", 404)
@@ -279,7 +279,7 @@ def certify_artifact(project_id):
         return _error("Invalid certified item", 400, errors)
 
     if artifact.status != READY_STATUS:
-        return _error("Only artifacts that are Ready for Certification can be certified", 409)
+        return _error("Only artifacts that are Reviewed can be certified", 409)
     version_row = artifact.current_version
     if not version_row or not version_row.file:
         return _error("The artifact has no stored version to certify", 409)

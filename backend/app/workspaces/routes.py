@@ -33,8 +33,8 @@ from sqlalchemy import func
 from extensions import db
 from app.core.models import Capability, CapabilityAction, Project
 from app.dashboard.models import ProjectCapability
+from app.repositories.evidence_versions import latest_version_ids
 from app.repositories.models import (
-    ARTIFACT_STATUS_LABELS,
     ARTIFACT_TYPE,
     Artifact,
     ArtifactStatusHistory,
@@ -42,6 +42,7 @@ from app.repositories.models import (
     LookupValue,
     evidence_capabilities,
 )
+from app.repositories.status_maps import ARTIFACT_STATUS_LABELS
 from app.scope.progress import action_scope, active_scope, workspace_deliverables
 from app.users.models import User
 from app.workspaces.models import (
@@ -206,8 +207,7 @@ def _summary(project, capability):
             db.session.query(EvidenceItem)
             .join(evidence_capabilities, evidence_capabilities.c.evidence_id == EvidenceItem.id)
             .filter(
-                EvidenceItem.project_id == project.id,
-                EvidenceItem.deleted_at.is_(None),
+                EvidenceItem.id.in_(latest_version_ids(project.id)),
                 evidence_capabilities.c.capability_id == capability.id,
             )
         )
