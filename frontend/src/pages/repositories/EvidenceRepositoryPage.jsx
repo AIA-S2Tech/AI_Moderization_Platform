@@ -1,11 +1,14 @@
 import React, { useState } from "react";
-import { Flex, HStack, Heading, Stack, Text } from "@chakra-ui/react";
+import { useNavigate } from "react-router-dom";
+import { Flex, HStack, Heading, Stack, Text, useDisclosure } from "@chakra-ui/react";
 import { FiPlus } from "react-icons/fi";
 import RepositoryPanel from "../../components/repository/RepositoryPanel";
+import UploadEvidenceModal from "../../components/repository/UploadEvidenceModal";
 import Button from "../../components/common/Button";
 import { useAppToast } from "../../components/common/Toast";
 import { EVIDENCE_REPOSITORY_CONFIG } from "../../config/evidence";
-import { listEvidence } from "../../services/evidence.service";
+import { evidenceDetailsPath } from "../../config/routes";
+import { getEvidenceProjectId, listEvidence } from "../../services/evidence.service";
 
 // Evidence Repository – Screen 1 (S3-03, Evidence p1).
 // One logical repository per project: search by name or ID, filter by category and
@@ -14,11 +17,15 @@ import { listEvidence } from "../../services/evidence.service";
 // Layout as in the design: plain "Project evidence" heading, Upload evidence as the main
 // button, Evidence baselines next to it, then the table (no coloured panel header).
 //
-// The screens these buttons open are built next: Upload (Screen 2, S3-06), Details
-// (Screen 3, S3-08), Intake review (Screen 4, S3-14), Baselines (Screen 5, S3-15).
-// Until then each button says so.
+// Upload evidence opens Screen 2 (S3-06); a row opens Screen 3, Evidence Details (S3-08).
+// Intake review (Screen 4, S3-14) and Baselines (Screen 5, S3-15) come next – until then
+// those buttons say so.
 const EvidenceRepositoryPage = () => {
   const [selectedIds, setSelectedIds] = useState([]);
+  // Changing it makes the panel load the list again (after an upload).
+  const [refreshKey, setRefreshKey] = useState(0);
+  const upload = useDisclosure();
+  const navigate = useNavigate();
   const toast = useAppToast();
 
   const notBuiltYet = (screen) => toast.info(`${screen} opens here once that screen is added.`);
@@ -47,7 +54,7 @@ const EvidenceRepositoryPage = () => {
           <Button variant="outline" onClick={() => notBuiltYet("Evidence baselines")}>
             Evidence baselines
           </Button>
-          <Button leftIcon={<FiPlus />} onClick={() => notBuiltYet("Upload evidence")}>
+          <Button leftIcon={<FiPlus />} onClick={upload.onOpen}>
             Upload evidence
           </Button>
         </HStack>
@@ -60,7 +67,14 @@ const EvidenceRepositoryPage = () => {
         showTabs={false}
         footer={footer}
         onSelectionChange={setSelectedIds}
-        onRowClick={(row) => notBuiltYet(`Details of ${row.displayId}`)}
+        onRowClick={(row) => navigate(evidenceDetailsPath(getEvidenceProjectId(), row.displayId))}
+        refreshKey={refreshKey}
+      />
+
+      <UploadEvidenceModal
+        isOpen={upload.isOpen}
+        onClose={upload.onClose}
+        onUploaded={() => setRefreshKey((n) => n + 1)}
       />
     </Stack>
   );

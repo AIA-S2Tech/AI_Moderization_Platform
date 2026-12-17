@@ -11,6 +11,8 @@
 //   defaultVersionId : the family's compatible default (gets the "Default" marker)
 //   onSelect         : (version) => void – omit for a read-only list (run details)
 //   title            : card title (default "Version history")
+//   showDetails      : show the selected version's prompt record under the list (default
+//                      true); false for other version lists, e.g. evidence versions (S3-08)
 //
 // e.g. <VersionHistoryList versions={family.versions} selectedId={version.id}
 //        defaultVersionId={family.defaultVersionId} onSelect={setVersion} />
@@ -47,6 +49,7 @@ const VersionHistoryList = ({
   defaultVersionId,
   onSelect,
   title = "Version history",
+  showDetails = true,
   ...rest
 }) => {
   const selected = versions.find((v) => v.id === selectedId) || versions[0];
@@ -97,7 +100,7 @@ const VersionHistoryList = ({
             })}
           </Stack>
 
-          {selected && (
+          {showDetails && selected && (
             <Stack spacing={2} mt={4} pt={4} borderTop="1px solid" borderColor="border.default">
               <Text fontSize="sm" fontWeight="bold" color="text.primary">
                 Change rationale / review – {selected.version}

@@ -14,7 +14,10 @@ import {
   EVIDENCE_BASELINE_STATUS,
   EVIDENCE_CATEGORIES,
   EVIDENCE_STATUS,
+  EXTRACTION_STATUS,
+  INGESTION_STATUS,
   INTAKE_DECISION_STATUS,
+  SECURITY_STATUS,
   getEvidenceCategoryLabel,
   getEvidenceStatusLabel,
 } from "../config/evidence";
@@ -22,6 +25,9 @@ import { REPOSITORY_KEYS, formatDisplayId } from "../config/repositories";
 
 // The project the repository belongs to – same rule as services/repository.service.js.
 const PROJECT_ID = Number(process.env.REACT_APP_PROJECT_ID || 1);
+
+/** The project whose evidence these functions use – for links like /projects/1/evidence/EV-001. */
+export const getEvidenceProjectId = () => PROJECT_ID;
 
 // Small delay so loading states are visible and behave like a real request.
 const MOCK_DELAY_MS = 300;
@@ -38,9 +44,12 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 const items = clone(evidenceItemsMock);
 const baselines = clone(evidenceBaselinesMock);
 
-const projectItems = () => items.filter((item) => item.projectId === PROJECT_ID);
-const findItem = (id) => projectItems().find((item) => item.id === Number(id));
+const projectItems = (projectId = PROJECT_ID) => items.filter((item) => item.projectId === Number(projectId));
+// By record id (1) or display ID ("EV-001").
+const findItem = (id, projectId) =>
+  projectItems(projectId).find((item) => item.id === Number(id) || item.displayId === String(id).toUpperCase());
 const nowIso = () => new Date().toISOString();
+const isZip = (name) => /\.zip$/i.test(name || "");
 
 // Stored record → row / record with labels added (codes kept).
 const toRow = (item) => ({
@@ -67,32 +76,78 @@ const toRecord = (item) => ({ ...clone(item), ...toRow(item) });
 export const listEvidence = async () => respond(projectItems().map(toRow));
 
 /**
- * One evidence item with its versions and intake review history – Screen 3.
- * @param {number} id
+ * One evidence item with its versions (each with its own file manifest), intake review
+ * history and what the signed-in user may do – Screen 3.
+ * @param {number|string} id – record id or display ID, e.g. "EV-001"
+ * @param {number} [projectId] – defaults to the current project
+ * @returns {Promise<object>} record; `canDownloadOriginal` comes from the server's role check
  */
-export const getEvidence = async (id) => {
-  const item = findItem(id);
-  return item ? respond(toRecord(item)) : fail("This evidence item was not found in the project.");
+export const getEvidence = async (id, projectId) => {
+  const item = findItem(id, projectId);
+  if (!item) return fail("This evidence item was not found in the project.");
+  // Downloads are restricted by role; the API decides. The mock allows it.
+  return respond({ ...toRecord(item), canDownloadOriginal: true });
+};
+
+// What the server reports after storing the files: security scan and package processing.
+// Mock only – a file name containing "unsafe" is quarantined and one containing "corrupt"
+// fails processing, so the messages on Screen 2 can be tried. The real checks are the API's.
+const scanUpload = (files) => {
+  const unsafe = files.filter((f) => /unsafe/i.test(f.name));
+  const corrupt = files.filter((f) => /corrupt/i.test(f.name));
+  const zip = files.length === 1 && isZip(files[0].name);
+  let ingestionStatus = INGESTION_STATUS.COMPLETE;
+  if (corrupt.length) ingestionStatus = corrupt.length === files.length ? INGESTION_STATUS.FAILED : INGESTION_STATUS.PARTIAL;
+  // A ZIP is unpacked on the server; its manifest appears when processing finishes.
+  else if (zip) ingestionStatus = INGESTION_STATUS.PROCESSING;
+  return {
+    securityStatus: unsafe.length ? SECURITY_STATUS.QUARANTINED : SECURITY_STATUS.CLEAN,
+    ingestionStatus,
+    files: zip
+      ? []
+      : files.map((f) => ({
+          path: f.name,
+          size: f.size || 0,
+          extractionStatus: corrupt.includes(f) ? EXTRACTION_STATUS.FAILED : EXTRACTION_STATUS.EXTRACTED,
+          isExcluded: false,
+          exclusionReason: null,
+          failureReason: corrupt.includes(f) ? "The file could not be read." : null,
+        })),
+  };
 };
 
 /**
- * Upload evidence, or a new version of an existing item (parentId). Upload does not
- * authorize AI use: the item is saved as Pending Review. A new version keeps the earlier
- * versions and needs its own intake approval.
- * @param {{ name: string, category: string, version: string, provenance?: string,
- *           description?: string, limitations?: string, fileName: string,
+ * Upload evidence – one file, a batch of related documents or one ZIP package – or a new
+ * version of an existing item (parentId). Upload does not authorize AI use: the item is
+ * saved as Pending Review. A new version keeps the earlier versions and needs its own
+ * intake approval.
+ * @param {{ files: File[]|{name:string,size:number}[], name: string, category: string,
+ *           version: string, provenance?: string, limitations?: string,
  *           uploadedBy?: string, parentId?: number }} upload – category is a code, e.g. SOURCE_CODE
- * @returns {Promise<object>} the saved record
+ * @param {{ onProgress?: (percent: number) => void }} [options]
+ * @returns {Promise<object>} the saved record, incl. securityStatus / ingestionStatus of the
+ *          new version (QUARANTINED, PARTIAL or FAILED are reported, never hidden)
  */
-export const uploadEvidence = async (upload) => {
-  const { name, category, version, fileName, parentId } = upload || {};
-  if (!fileName) return fail("Choose a file or ZIP package to upload.");
+export const uploadEvidence = async (upload, { onProgress } = {}) => {
+  const { name, category, version, parentId } = upload || {};
+  const files = (upload && upload.files) || [];
+  if (!files.length) return fail("Choose a file or ZIP package to upload.");
+  if (files.length > 1 && files.some((f) => isZip(f.name))) {
+    return fail("Upload a ZIP package on its own, not together with other files.");
+  }
   if (!name || !name.trim()) return fail("Enter an evidence name.");
   if (!EVIDENCE_CATEGORIES.some((c) => c.value === category)) return fail("Choose a category.");
   if (!version || !version.trim()) return fail("Enter a version.");
 
+  if (onProgress) {
+    onProgress(40);
+    await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS));
+    onProgress(100);
+  }
+
   const uploadedAt = nowIso();
   const uploadedBy = upload.uploadedBy || "You";
+  const fileName = files.length === 1 ? files[0].name : `${files.length} files`;
   const newVersion = {
     version: version.trim(),
     status: EVIDENCE_STATUS.PENDING_REVIEW,
@@ -100,6 +155,7 @@ export const uploadEvidence = async (upload) => {
     uploadedBy,
     uploadedAt,
     isCurrent: true,
+    ...scanUpload(files),
   };
 
   if (parentId) {
@@ -118,7 +174,6 @@ export const uploadEvidence = async (upload) => {
       version: newVersion.version,
       status: EVIDENCE_STATUS.PENDING_REVIEW,
       provenance: upload.provenance || item.provenance,
-      description: upload.description ?? item.description,
       limitations: upload.limitations ?? item.limitations,
       fileName,
       uploadedBy,
@@ -137,7 +192,7 @@ export const uploadEvidence = async (upload) => {
     version: newVersion.version,
     status: EVIDENCE_STATUS.PENDING_REVIEW,
     provenance: upload.provenance || "",
-    description: upload.description || "",
+    description: "",
     limitations: upload.limitations || "",
     fileName,
     uploadedBy,
@@ -238,4 +293,53 @@ export const authorizeEvidenceBaseline = async ({ evidenceIds = [], purpose = ""
   };
   baselines.push(baseline);
   return respond(clone(baseline));
+};
+
+// ── Downloads (Screen 3) ──────────────────────────────────────────────────
+
+const saveFile = (blob, fileName) => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+};
+
+const csvCell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+
+/**
+ * Download the file manifest of one evidence version as CSV: original path, size,
+ * extraction status, excluded and reason.
+ * @param {object} record – from getEvidence
+ * @param {string} version – e.g. "1.1"
+ */
+export const downloadEvidenceManifest = async (record, version) => {
+  const entry = (record.versions || []).find((v) => v.version === version);
+  if (!entry) throw new Error(`Version ${version} was not found for ${record.displayId}.`);
+  const header = ["Path", "Size (bytes)", "Extraction status", "Excluded", "Reason"];
+  const rows = (entry.files || []).map((f) => [
+    f.path,
+    f.size,
+    f.extractionStatus,
+    f.isExcluded ? "Yes" : "No",
+    f.exclusionReason || f.failureReason || "",
+  ]);
+  const csv = [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+  saveFile(new Blob([csv], { type: "text/csv" }), `${record.displayId}_v${version}_manifest.csv`);
+};
+
+/**
+ * Download the original file / package of one evidence version (authorized users only –
+ * the API checks the role). The mock has no stored files, so it explains that instead.
+ * @param {object} record – from getEvidence
+ * @param {string} version
+ */
+export const downloadEvidenceOriginal = async (record, version) => {
+  if (!record.canDownloadOriginal) return fail("You are not authorized to download the original file.");
+  return fail(
+    `The original of ${record.displayId} v${version} is stored on the server; download works once the evidence API is connected.`
+  );
 };

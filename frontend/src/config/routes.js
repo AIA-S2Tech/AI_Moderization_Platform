@@ -1,4 +1,4 @@
-import { matchPath } from "react-router-dom";
+import { generatePath, matchPath } from "react-router-dom";
 
 export const ROUTES = {
   // Public
@@ -25,6 +25,8 @@ export const ROUTES = {
   // Repositories (hub + 3)
   REPOSITORIES: "/repositories",
   EVIDENCE_REPOSITORY: "/repositories/evidence",
+  // Evidence Details & Package Contents (S3-08); :evidenceId is the display ID, e.g. EV-001.
+  EVIDENCE_DETAILS: "/projects/:id/evidence/:evidenceId",
   ARTIFACT_REPOSITORY: "/repositories/artifacts",
   CERTIFIED_REPOSITORY: "/repositories/certified",
 
@@ -102,6 +104,9 @@ export const PRIVATE_PAGES = [
     parent: ROUTES.REPOSITORIES,
   })),
 
+  // Home › Repositories › Evidence Repository › EV-001 (design: Evidence Repository / EV-001).
+  { path: ROUTES.EVIDENCE_DETAILS, title: "Evidence Details", breadcrumb: ":evidenceId", parent: ROUTES.EVIDENCE_REPOSITORY },
+
   { path: ROUTES.PROJECTS, title: "Projects", breadcrumb: "Projects", parent: ROUTES.DASHBOARD },
   { path: ROUTES.PROJECT_NEW, title: "Create project", breadcrumb: "Create project", parent: ROUTES.PROJECTS },
   { path: ROUTES.PROJECT_NEW_SCOPE, title: "Configure scope", breadcrumb: "Configure scope", parent: ROUTES.PROJECT_NEW },
@@ -122,6 +127,10 @@ export const PRIVATE_PAGES = [
   { path: ROUTES.PROMPT_LIBRARY, title: "Prompt Library", breadcrumb: "Prompt Management", parent: ROUTES.DASHBOARD },
   { path: ROUTES.DEV_UI_KIT, title: "UI Kit (internal)", breadcrumb: "UI Kit", parent: ROUTES.DASHBOARD },
 ];
+
+/** evidenceDetailsPath(1, "EV-001") → "/projects/1/evidence/EV-001" */
+export const evidenceDetailsPath = (projectId, evidenceId) =>
+  generatePath(ROUTES.EVIDENCE_DETAILS, { id: String(projectId), evidenceId: String(evidenceId) });
 
 export const findPageByPath = (pathname) =>
   PRIVATE_PAGES.find((p) => matchPath(p.path, pathname)) || null;
