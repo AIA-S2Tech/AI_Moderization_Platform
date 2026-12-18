@@ -20,6 +20,9 @@ EVIDENCE_PERMISSIONS = {
     "edit_baseline_draft": ("LEAD", "PRACTITIONER"),
     "authorize_baseline": ("LEAD",),
     "download_original": ("LEAD", "PRACTITIONER", "APPROVER"),
+    # Review packet (S3-24): the exact inputs of a run. Everyone in the project except
+    # client viewers - to be confirmed by the lead.
+    "view_review_packet": ("LEAD", "PRACTITIONER", "APPROVER", "SME"),
 }
 
 # These roles may approve evidence they uploaded themselves.
