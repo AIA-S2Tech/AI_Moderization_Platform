@@ -64,6 +64,25 @@ def _dump_review(review):
     }
 
 
+def _excluded_files(versions):
+    """The files of these versions that may not be used now: newest version first, then by path.
+    Only the current list is stored, not the list at the time of each decision."""
+    files = EvidencePackageFile.query.filter(
+        EvidencePackageFile.evidence_item_id.in_([v.id for v in versions]), EvidencePackageFile.is_excluded.is_(True)
+    ).order_by(EvidencePackageFile.evidence_item_id.desc(), EvidencePackageFile.path)
+    labels = {v.id: v.version_label for v in versions}
+    return [
+        {
+            "evidenceId": file.evidence_item_id,
+            "version": labels[file.evidence_item_id],
+            "fileId": file.id,
+            "path": file.path,
+            "reason": file.exclusion_reason,
+        }
+        for file in files
+    ]
+
+
 def _dump_result(review, display_id):
     """The saved review with the evidence item's new status."""
     evidence = review.evidence
@@ -285,19 +304,23 @@ def review_evidence_bulk(project_id):
 @jwt_required()
 @require_evidence_permission("view")
 def list_reviews(project_id, evidence_id):
-    """Every decision on every version of the item, newest first: { displayId, data: [reviews] }."""
+    """Every decision on every version of the item, newest first:
+    { displayId, data: [reviews], excludedFiles: [{ evidenceId, version, fileId, path, reason }] }.
+    excludedFiles is the current list of each version; match it to a review by evidenceId."""
     evidence = _active_evidence(project_id, evidence_id)
     if not evidence:
         return _error("Evidence not found", 404, code="EVIDENCE_NOT_FOUND")
+    versions = item_versions(evidence)
     reviews = (
         EvidenceIntakeReview.query.options(
             joinedload(EvidenceIntakeReview.evidence), joinedload(EvidenceIntakeReview.reviewer)
         )
-        .filter(EvidenceIntakeReview.evidence_item_id.in_([v.id for v in item_versions(evidence)]))
+        .filter(EvidenceIntakeReview.evidence_item_id.in_([v.id for v in versions]))
         .order_by(EvidenceIntakeReview.reviewed_at.desc(), EvidenceIntakeReview.id.desc())
         .all()
     )
     return jsonify({
         "displayId": display_ids(project_id, [evidence_id])[evidence_id],
         "data": [_dump_review(review) for review in reviews],
+        "excludedFiles": _excluded_files(versions),
     }), 200
