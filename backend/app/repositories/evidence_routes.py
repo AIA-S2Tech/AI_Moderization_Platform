@@ -6,6 +6,9 @@
 #   GET    /api/projects/:projectId/evidence/:id/manifest    the files inside a ZIP package
 #   GET    /api/projects/:projectId/evidence/:id/download    download the stored original
 #   DELETE /api/projects/:projectId/evidence/:id             soft delete – row and file are kept unchanged
+#   GET    /api/projects/:projectId/evidence/permissions     what the signed-in user may do
+#
+# Who may call what: evidence_permissions.py. Error codes: evidence_errors.py.
 #
 # Storage (Database Design v2): an upload is a `files` row (the stored file) plus an
 # `evidence_items` row (the evidence record), tagged with its workspace in
@@ -30,18 +33,22 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from extensions import db
 from app.core.models import Capability, Project
 from app.repositories.constants import NEW_EVIDENCE_STATUS, STORAGE_PROVIDER
+from app.repositories.evidence_errors import error_response as _error
 from app.repositories.evidence_inspection import inspect_file
+from app.repositories.evidence_permissions import evidence_permissions, require_evidence_permission
 from app.repositories.evidence_versions import (
     display_ids,
     item_versions,
     latest_version_ids,
-    lock_item,
+    lock_items,
     version_chain,
 )
 from app.repositories.models import (
     CLASSIFICATION,
     EVIDENCE_SOURCE,
     EVIDENCE_TYPE,
+    EvidenceBaseline,
+    EvidenceBaselineItem,
     EvidenceItem,
     EvidencePackageFile,
     File,
@@ -79,13 +86,6 @@ SORT_COLUMNS = {
 DEFAULT_SORT = "dateAdded"
 DISPLAY_ID_SORT = "displayId"         # sorts on the number of the item's first version
 DEFAULT_CLASSIFICATION = "CONFIDENTIAL"
-
-
-def _error(message, status, details=None):
-    body = {"error": message}
-    if details:
-        body["details"] = details
-    return jsonify(body), status
 
 
 def _current_user_id():
@@ -152,9 +152,21 @@ def _too_large(_err):
     return _error(f"The upload is larger than {current_app.config['EVIDENCE_MAX_BATCH_MB']} MB in total.", 413)
 
 
+# ── Permissions ─────────────────────────────────────────────────────────
+@evidence_bp.route("/permissions", methods=["GET"])
+@jwt_required()
+@require_evidence_permission("view")
+def get_permissions(project_id):
+    """{ can_upload, can_review, can_authorize_baseline, can_download_original,
+    can_edit_baseline_draft, can_delete }, each true or false, so the screens can hide buttons.
+    The other APIs check the same rules themselves."""
+    return jsonify(evidence_permissions(project_id)), 200
+
+
 # ── List ────────────────────────────────────────────────────────────────
 @evidence_bp.route("", methods=["GET"])
 @jwt_required()
+@require_evidence_permission("view")
 def list_evidence(project_id):
     """
     Query parameters (all optional):
@@ -172,9 +184,6 @@ def list_evidence(project_id):
                   classification | version (default dateAdded)
       direction   asc | desc (default desc for dateAdded, asc otherwise)
     """
-    if not _project_exists(project_id):
-        return _error("Project not found", 404)
-
     try:
         page = _positive_int("page", 1)
         page_size = _positive_int("pageSize", DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
@@ -353,6 +362,7 @@ def _new_evidence(project_id, user_id, upload, name, metadata, previous, stored_
 
 @evidence_bp.route("", methods=["POST"])
 @jwt_required()
+@require_evidence_permission("upload")
 def upload_evidence(project_id):
     """
     multipart/form-data:
@@ -374,9 +384,6 @@ def upload_evidence(project_id):
     Returns the stored item, or { data: [items] } for several files. Several files are
     stored together or not at all.
     """
-    if not _project_exists(project_id):
-        return _error("Project not found", 404)
-
     # One request may carry several files, so it can be larger than the app-wide limit.
     request.max_content_length = (current_app.config["EVIDENCE_MAX_BATCH_MB"] + 1) * 1024 * 1024
     uploads = [f for f in request.files.getlist("file") if original_name(f.filename)]
@@ -399,7 +406,7 @@ def upload_evidence(project_id):
             errors["parentId"] = ["Evidence not found."]
         elif not errors:
             # Always continue from the newest version, whichever one the user had open.
-            lock_item(previous)
+            lock_items(project_id, [previous.id])
             versions = item_versions(previous)
             previous = versions[0]
             if any(_same_version(v.version_label, metadata["version"]) for v in versions):
@@ -448,6 +455,7 @@ def upload_evidence(project_id):
 # ── Details and package contents ────────────────────────────────────────
 @evidence_bp.route("/<int:evidence_id>", methods=["GET"])
 @jwt_required()
+@require_evidence_permission("view")
 def get_evidence(project_id, evidence_id):
     """One version of an evidence item, plus:
       versions   every version of the item, newest first; isCurrent = the newest
@@ -455,7 +463,7 @@ def get_evidence(project_id, evidence_id):
     """
     evidence = _active_evidence(project_id, evidence_id)
     if not evidence:
-        return _error("Evidence not found", 404)
+        return _error("Evidence not found", 404, code="EVIDENCE_NOT_FOUND")
 
     versions = item_versions(evidence)
     rows = _dump_evidence(project_id, versions)
@@ -483,12 +491,13 @@ def get_evidence(project_id, evidence_id):
 
 @evidence_bp.route("/<int:evidence_id>/manifest", methods=["GET"])
 @jwt_required()
+@require_evidence_permission("view")
 def get_manifest(project_id, evidence_id):
     """The files inside a ZIP package, by path: { evidenceId, displayId, version, fileName, files }.
     files is empty when the evidence is not a ZIP or the ZIP could not be read."""
     evidence = _active_evidence(project_id, evidence_id)
     if not evidence:
-        return _error("Evidence not found", 404)
+        return _error("Evidence not found", 404, code="EVIDENCE_NOT_FOUND")
     return jsonify({
         "evidenceId": evidence.id,
         "displayId": display_ids(project_id, [evidence.id])[evidence.id],
@@ -501,13 +510,14 @@ def get_manifest(project_id, evidence_id):
 # ── Download ────────────────────────────────────────────────────────────
 @evidence_bp.route("/<int:evidence_id>/download", methods=["GET"])
 @jwt_required()
+@require_evidence_permission("download_original")
 def download_evidence(project_id, evidence_id):
     evidence = _active_evidence(project_id, evidence_id)
     if not evidence:
-        return _error("Evidence not found", 404)
+        return _error("Evidence not found", 404, code="EVIDENCE_NOT_FOUND")
 
     if evidence.security_status == "QUARANTINED":
-        return _error("This file is quarantined and cannot be downloaded", 409)
+        return _error("This file is quarantined and cannot be downloaded", 409, code="EVIDENCE_QUARANTINED")
 
     stored = evidence.file
     if stored.upload_status != "AVAILABLE":
@@ -531,10 +541,27 @@ def download_evidence(project_id, evidence_id):
 # ── Delete (soft) ───────────────────────────────────────────────────────
 @evidence_bp.route("/<int:evidence_id>", methods=["DELETE"])
 @jwt_required()
+@require_evidence_permission("delete")
 def delete_evidence(project_id, evidence_id):
+    """409 when the version is in an authorized baseline: baselines never change, so their
+    evidence has to stay available."""
+    # Locked, so that a baseline with this evidence cannot be authorized at the same moment.
+    lock_items(project_id, [evidence_id])
     evidence = _active_evidence(project_id, evidence_id)
     if not evidence:
-        return _error("Evidence not found", 404)
+        return _error("Evidence not found", 404, code="EVIDENCE_NOT_FOUND")
+
+    baselines = (
+        EvidenceBaseline.query.join(EvidenceBaselineItem, EvidenceBaselineItem.baseline_id == EvidenceBaseline.id)
+        .filter(EvidenceBaselineItem.evidence_item_id == evidence.id, EvidenceBaseline.status != "DRAFT")
+        .order_by(EvidenceBaseline.baseline_no)
+        .all()
+    )
+    if baselines:
+        labels = ", ".join(baseline.version_label for baseline in baselines)
+        return _error(
+            f"This evidence is in authorized baseline {labels} and cannot be deleted.", 409, code="EVIDENCE_IN_BASELINE"
+        )
 
     # Only the evidence record is marked deleted. The stored file, its `files` row and
     # any artifact / certified-item traceability links stay exactly as they were.

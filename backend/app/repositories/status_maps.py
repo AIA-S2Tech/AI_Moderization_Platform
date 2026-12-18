@@ -30,6 +30,17 @@ EVIDENCE_INGESTION_LABELS = {
     "PARTIAL": "Partial",
     "FAILED": "Failed",
 }
+# The 7 questions of the intake checklist: key in evidence_intake_reviews.checklist -> text.
+# Same keys as INTAKE_CHECKLIST in frontend/src/config/evidence.js.
+INTAKE_CHECKLIST = {
+    "relevant": "Relevant to project and system",
+    "provenance": "Source / provenance documented",
+    "ai_processing_authorized": "Possession and approved AI processing authorized",
+    "files_accessible": "Files accessible; ingestion limitations identified",
+    "category_version": "Category and version appropriate",
+    "security_checks": "Required security checks passed",
+    "limitations_recorded": "Known limitations recorded",
+}
 INTAKE_DECISION_LABELS = {
     "APPROVED": "Approved for Use",
     "ON_HOLD": "On Hold",

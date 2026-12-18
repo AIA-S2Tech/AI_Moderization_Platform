@@ -63,9 +63,16 @@ def item_versions(evidence):
     )
 
 
-def lock_item(evidence):
-    """Lock the item's first version until the transaction ends, so that two uploads
-    cannot both become "the next version" of the same item."""
-    chain = version_chain(evidence.project_id)
-    root_id = db.session.execute(db.select(chain.c.root_id).where(chain.c.id == evidence.id)).scalar_one()
-    db.session.execute(db.select(EvidenceItem.id).where(EvidenceItem.id == root_id).with_for_update())
+def lock_items(project_id, evidence_ids):
+    """Lock all versions of these items until the transaction ends, so that two uploads cannot
+    both become "the next version" and two reviews cannot decide at the same time.
+    Returns {evidence id: id of the item's first version}."""
+    chain = version_chain(project_id)
+    rows = db.session.execute(db.select(chain.c.id, chain.c.root_id).where(chain.c.id.in_(evidence_ids)))
+    roots = {row.id: row.root_id for row in rows}
+    versions = db.select(chain.c.id).where(chain.c.root_id.in_(set(roots.values())))
+    # Always in id order, so that two requests cannot wait for each other.
+    db.session.execute(
+        db.select(EvidenceItem.id).where(EvidenceItem.id.in_(versions)).order_by(EvidenceItem.id).with_for_update()
+    )
+    return roots
