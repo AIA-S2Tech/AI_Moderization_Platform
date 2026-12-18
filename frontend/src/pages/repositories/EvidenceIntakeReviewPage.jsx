@@ -2,11 +2,12 @@
 // One item:  /projects/:id/evidence/:evidenceId/intake-review   (from Start intake review)
 // Bulk:      /projects/:id/evidence-intake-review?ids=EV-004,EV-005 (from Review selected items)
 // The same panel serves both: 7-item intake checklist, review record (reviewer, scope),
-// limitations / exclusions with an excluded-file picker from each item's manifest (a reason
+// limitations / exclusions with an excluded-file picker from each ZIP's manifest (a reason
 // per excluded file), and Reject / Place on hold / Approve for use. Hold and reject ask for
 // a reason (ReasonDialog). Approval history is shown below.
 // Approval means suitable and authorized for use – not that the content is accurate.
-// Only Pending Review items can be reviewed; others are named and left out.
+// Only Pending Review and On Hold items can be reviewed; others are named and left out.
+// Several items are sent as one batch: the server saves all of them or none.
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -22,11 +23,11 @@ import ReasonDialog from "../../components/common/ReasonDialog";
 import TextInput from "../../components/common/TextInput";
 import { useAppToast } from "../../components/common/Toast";
 import {
-  EVIDENCE_STATUS,
   INTAKE_CHECKLIST,
   INTAKE_DECISIONS,
   INTAKE_DECISION_LABELS,
   INTAKE_REVIEW_TEXT,
+  isReviewable,
 } from "../../config/evidence";
 import { ROUTES, evidenceDetailsPath } from "../../config/routes";
 import { getEvidence, reviewEvidence } from "../../services/evidence.service";
@@ -39,11 +40,14 @@ const getStoredUser = () => {
   }
 };
 
-// Signed-in user's name – recorded as the reviewer.
+// Signed-in user's name, shown as the reviewer (the server records who is signed in).
 const getUserName = (user) =>
   `${user?.profile?.first_name || ""} ${user?.profile?.last_name || ""}`.trim() || user?.email || "";
 
-const currentVersion = (record) => record.versions.find((v) => v.isCurrent) || record.versions[0] || {};
+// Files excluded in an earlier review (e.g. before a hold) start ticked, with their reason:
+// what is saved replaces the earlier list.
+const getSavedExclusions = (record) =>
+  Object.fromEntries(record.files.filter((f) => f.isExcluded).map((f) => [f.id, f.exclusionReason || ""]));
 
 // Texts of the two reason dialogs.
 const REASON_DIALOGS = {
@@ -51,10 +55,11 @@ const REASON_DIALOGS = {
   [INTAKE_DECISIONS.REJECTED]: { verb: "Reject", confirmLabel: "Reject", isDanger: true },
 };
 
-// Excluded-file picker of one item: a checkbox per manifest file; a ticked file needs a reason.
-// value: { [path]: reason } – a path in the object means "excluded".
+// Excluded-file picker of one item: a checkbox per file of the ZIP; a ticked file needs a
+// reason. value: { [file id]: reason } – an id in the object means "excluded". A single
+// document has no file list, so there is nothing to exclude from it.
 const ExcludedFilesPicker = ({ record, value, onChange, showName }) => {
-  const files = (currentVersion(record).files || []).filter((f) => !f.isExcluded);
+  const files = record.files.filter((f) => f.id);
   return (
     <Box>
       <Text fontSize="sm" fontWeight="bold" color="text.primary" mb={2}>
@@ -62,21 +67,21 @@ const ExcludedFilesPicker = ({ record, value, onChange, showName }) => {
       </Text>
       {files.length === 0 ? (
         <Text fontSize="sm" color="text.muted">
-          No files in the manifest.
+          No package files to exclude.
         </Text>
       ) : (
-        <Stack spacing={2}>
+        <Stack spacing={2} maxH="320px" overflowY="auto">
           {files.map((f) => {
-            const isExcluded = Object.prototype.hasOwnProperty.call(value, f.path);
+            const isExcluded = Object.prototype.hasOwnProperty.call(value, f.id);
             return (
-              <Box key={f.path}>
+              <Box key={f.id}>
                 <Checkbox
                   isChecked={isExcluded}
                   colorScheme="navy"
                   onChange={(e) => {
                     const next = { ...value };
-                    if (e.target.checked) next[f.path] = "";
-                    else delete next[f.path];
+                    if (e.target.checked) next[f.id] = "";
+                    else delete next[f.id];
                     onChange(next);
                   }}
                 >
@@ -92,8 +97,8 @@ const ExcludedFilesPicker = ({ record, value, onChange, showName }) => {
                     size="sm"
                     aria-label={`Reason for excluding ${f.path}`}
                     placeholder="Reason for excluding this file"
-                    value={value[f.path]}
-                    onChange={(e) => onChange({ ...value, [f.path]: e.target.value })}
+                    value={value[f.id]}
+                    onChange={(e) => onChange({ ...value, [f.id]: e.target.value })}
                   />
                 )}
               </Box>
@@ -122,7 +127,7 @@ const EvidenceIntakeReviewPage = () => {
   const [reloadCount, setReloadCount] = useState(0);
   const [answers, setAnswers] = useState({});
   const [limitations, setLimitations] = useState("");
-  const [exclusions, setExclusions] = useState({}); // { [record id]: { [path]: reason } }
+  const [exclusions, setExclusions] = useState({}); // { [record id]: { [file id]: reason } }
   const [formError, setFormError] = useState("");
   const [checklistError, setChecklistError] = useState("");
   const [reasonFor, setReasonFor] = useState(null); // ON_HOLD | REJECTED while the dialog is open
@@ -140,6 +145,7 @@ const EvidenceIntakeReviewPage = () => {
       .then((list) => {
         if (!isCurrent) return;
         setRecords(list);
+        setExclusions(Object.fromEntries(list.map((r) => [r.id, getSavedExclusions(r)])));
         // One item: start from its recorded limitations.
         setLimitations(list.length === 1 ? list[0].limitations || "" : "");
       })
@@ -169,8 +175,8 @@ const EvidenceIntakeReviewPage = () => {
     );
   }
 
-  const reviewable = records.filter((r) => r.statusCode === EVIDENCE_STATUS.PENDING_REVIEW);
-  const leftOut = records.filter((r) => r.statusCode !== EVIDENCE_STATUS.PENDING_REVIEW);
+  const reviewable = records.filter(isReviewable);
+  const leftOut = records.filter((r) => !isReviewable(r));
   const single = !isBulk ? records[0] : null;
 
   const heading = single
@@ -183,8 +189,8 @@ const EvidenceIntakeReviewPage = () => {
   // Approval history: newest first; in bulk mode each entry names its item.
   const history = records
     .flatMap((r) =>
-      (r.reviews || []).map((rev, i) => ({
-        id: `${r.id}-${i}`,
+      r.reviews.map((rev) => ({
+        id: rev.id,
         person: rev.reviewer,
         date: rev.reviewedAt,
         decision: INTAKE_DECISION_LABELS[rev.decision] || rev.decision,
@@ -192,8 +198,6 @@ const EvidenceIntakeReviewPage = () => {
         details: [
           `${isBulk ? `${r.displayId} · ` : ""}Version ${rev.version}`,
           rev.limitations && `Limitations: ${rev.limitations}`,
-          (rev.exclusions || []).length &&
-            `Excluded: ${rev.exclusions.map((x) => `${x.path} (${x.reason})`).join("; ")}`,
         ]
           .filter(Boolean)
           .join("\n"),
@@ -201,17 +205,18 @@ const EvidenceIntakeReviewPage = () => {
     )
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
-  // { [record id]: [{ path, reason }] } for the service; null when a reason is missing.
+  // [{ fileId, reason }] of all items for the service; null when a reason is missing.
   const buildExclusions = () => {
-    const result = {};
+    const result = [];
     for (const r of reviewable) {
       const picked = Object.entries(exclusions[r.id] || {});
       const missing = picked.find(([, reason]) => !reason.trim());
       if (missing) {
-        setFormError(`Enter a reason for excluding ${missing[0]}.`);
+        const file = r.files.find((f) => String(f.id) === missing[0]);
+        setFormError(`Enter a reason for excluding ${file.path}.`);
         return null;
       }
-      if (picked.length) result[r.id] = picked.map(([path, reason]) => ({ path, reason: reason.trim() }));
+      result.push(...picked.map(([id, reason]) => ({ fileId: Number(id), reason: reason.trim() })));
     }
     setFormError("");
     return result;
@@ -222,15 +227,17 @@ const EvidenceIntakeReviewPage = () => {
     if (!excluded) return;
     setIsSaving(true);
     try {
-      await reviewEvidence({
-        evidenceIds: reviewable.map((r) => r.id),
-        decision,
-        checklist: answers,
-        limitations,
-        reason,
-        exclusions: excluded,
-        reviewer: getUserName(getStoredUser()) || undefined,
-      });
+      await reviewEvidence(
+        {
+          evidenceIds: reviewable.map((r) => r.id),
+          decision,
+          checklist: answers,
+          limitations,
+          reason,
+          excludedFiles: excluded,
+        },
+        projectId
+      );
       const names = reviewable.map((r) => r.displayId).join(", ");
       toast.success(`${names}: ${INTAKE_DECISION_LABELS[decision]}`);
       setReasonFor(null);
@@ -281,7 +288,7 @@ const EvidenceIntakeReviewPage = () => {
           borderColor="status.warning.border"
           color="text.primary"
         >
-          Only Pending Review evidence can be reviewed.{" "}
+          Only Pending Review or On Hold evidence can be reviewed.{" "}
           {leftOut.map((r) => `${r.displayId} is ${r.status}`).join("; ")}
           {canReview ? " – left out of this review." : "."}
         </Text>

@@ -27,6 +27,14 @@ export const EVIDENCE_CATEGORIES = [
 export const getEvidenceCategoryLabel = (code) =>
   (EVIDENCE_CATEGORIES.find((c) => c.value === code) || {}).label || code || "";
 
+// Who the evidence came from (lookup EVIDENCE_SOURCE). The upload API requires one of these;
+// "Source / provenance" is the free text next to it.
+export const EVIDENCE_SOURCES = [
+  { value: "CLIENT", label: "Client" },
+  { value: "S2TECH", label: "S2Tech" },
+  { value: "THIRD_PARTY", label: "Third Party" },
+];
+
 // Intake status codes (evidence_items.status). Labels live in config/statusConfig.js.
 export const EVIDENCE_STATUS = {
   PENDING_REVIEW: "IN_REVIEW",
@@ -39,6 +47,15 @@ export const EVIDENCE_STATUS = {
 export const EVIDENCE_STATUS_LABELS = REPOSITORY_STATUSES[REPOSITORY_KEYS.EVIDENCE];
 
 export const getEvidenceStatusLabel = (code) => EVIDENCE_STATUS_LABELS[code] || code || "";
+
+/**
+ * Can an intake decision be recorded? Same rule as the API (evidence_rules.py): Pending
+ * Review, or On Hold once the problem is resolved. Approved evidence only after its approval
+ * was revoked; rejected or superseded evidence needs a new version.
+ */
+export const isReviewable = ({ statusCode, revokedAt }) =>
+  [EVIDENCE_STATUS.PENDING_REVIEW, EVIDENCE_STATUS.ON_HOLD, "PENDING_SME"].includes(statusCode) ||
+  (statusCode === EVIDENCE_STATUS.APPROVED_FOR_USE && Boolean(revokedAt));
 
 // Intake review decisions (evidence_intake_reviews.decision). A reason is required for
 // hold and reject. Approval is suitability for use, not a statement of factual accuracy.

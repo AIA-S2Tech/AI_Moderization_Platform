@@ -287,7 +287,7 @@ const RepositoryPanel = ({
       <EmptyState
         icon={FiAlertCircle}
         title="Couldn't load items"
-        message="Something went wrong while loading this repository."
+        message={error.message || "Something went wrong while loading this repository."}
         actionLabel="Try again"
         onAction={() => setReloadCount((n) => n + 1)}
       />

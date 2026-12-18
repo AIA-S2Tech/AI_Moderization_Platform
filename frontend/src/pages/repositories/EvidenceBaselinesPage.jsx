@@ -1,13 +1,15 @@
 // Evidence Baselines – Screen 5 (S3-15, Evidence p5). Route /projects/:id/evidence-baselines.
 // "Create baseline v1.2 (draft)": a table of the project's evidence with Use (yes / no),
 // item, version, intake status and Selection. Only Approved for Use items can be included
-// (others show Not eligible); all eligible items start included. Purpose / reason field,
+// (others show Not eligible); all eligible items start included, or the saved draft's items. Purpose / reason field,
 // View prior baseline, baseline history, and Authorize baseline (ConfirmDialog).
 // Authorized baselines are fixed lists of evidence versions: they open read-only and are
 // never changed – a new baseline is authorized instead.
-// The draft lives on this page until it is authorized (saving drafts comes with the API, S3-21).
+// Authorize saves the selection as the project's draft and then authorizes it; if the server
+// refuses the authorization, the draft stays saved and is shown here again.
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
 import { Box, Checkbox, Flex, Heading, Stack, Text, Textarea, useDisclosure } from "@chakra-ui/react";
 import { FiAlertCircle } from "react-icons/fi";
 import Button from "../../components/common/Button";
@@ -22,31 +24,18 @@ import RepoStatusBadge from "../../components/common/RepoStatusBadge";
 import { useAppToast } from "../../components/common/Toast";
 import {
   EVIDENCE_BASELINE_SELECTION,
+  EVIDENCE_BASELINE_STATUS,
   EVIDENCE_BASELINE_STATUS_LABELS,
-  EVIDENCE_STATUS,
 } from "../../config/evidence";
 import { REPOSITORY_KEYS } from "../../config/repositories";
 import {
   authorizeEvidenceBaseline,
+  getEvidenceBaseline,
   getEvidenceBaselines,
   getNextBaselineVersion,
-  listEvidence,
+  listBaselineEvidence,
 } from "../../services/evidence.service";
 import { formatDateTime } from "../../utils/date";
-
-const getStoredUser = () => {
-  try {
-    return JSON.parse(localStorage.getItem("user"))?.user || null;
-  } catch {
-    return null;
-  }
-};
-
-// Signed-in user's name – recorded as "Authorized by".
-const getUserName = (user) =>
-  `${user?.profile?.first_name || ""} ${user?.profile?.last_name || ""}`.trim() || user?.email || "";
-
-const isEligible = (row) => row.statusCode === EVIDENCE_STATUS.APPROVED_FOR_USE;
 
 // Read-only view of one authorized baseline.
 const BaselineView = ({ baseline, onClose }) => (
@@ -89,12 +78,13 @@ const BaselineView = ({ baseline, onClose }) => (
 );
 
 const EvidenceBaselinesPage = () => {
+  const { id: projectId } = useParams();
   const toast = useAppToast();
   const confirm = useDisclosure();
   const historyDialog = useDisclosure();
 
   const [rows, setRows] = useState(null);
-  const [baselines, setBaselines] = useState([]);
+  const [baselines, setBaselines] = useState([]); // newest first, a draft on top
   const [error, setError] = useState(null);
   const [included, setIncluded] = useState([]); // evidence ids in the draft
   const [purpose, setPurpose] = useState("");
@@ -104,15 +94,19 @@ const EvidenceBaselinesPage = () => {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [list, history] = await Promise.all([listEvidence(), getEvidenceBaselines()]);
+      const [list, history] = await Promise.all([listBaselineEvidence(projectId), getEvidenceBaselines(projectId)]);
+      const hasDraft = history[0]?.status === EVIDENCE_BASELINE_STATUS.DRAFT;
+      const draft = hasDraft ? await getEvidenceBaseline(history[0].id, projectId) : null;
+      const inDraft = draft && draft.items.map((item) => item.evidenceId);
       setRows(list);
       setBaselines(history);
-      // A new draft starts with every eligible item included.
-      setIncluded(list.filter(isEligible).map((r) => r.id));
+      setPurpose((draft && draft.purpose) || "");
+      // Without a saved draft, every eligible item starts included.
+      setIncluded(list.filter((r) => r.isEligible && (!inDraft || inDraft.includes(r.id))).map((r) => r.id));
     } catch (err) {
       setError(err);
     }
-  }, []);
+  }, [projectId]);
 
   useEffect(() => {
     load();
@@ -139,14 +133,16 @@ const EvidenceBaselinesPage = () => {
   }
 
   const nextVersion = getNextBaselineVersion(baselines);
-  const prior = baselines[0];
+  const draft = baselines.find((b) => b.status === EVIDENCE_BASELINE_STATUS.DRAFT);
+  const authorized = baselines.filter((b) => b !== draft);
+  const prior = authorized[0];
   const selectedRows = rows.filter((r) => included.includes(r.id));
 
   const toggle = (row, isOn) =>
     setIncluded((prev) => (isOn ? [...prev, row.id] : prev.filter((id) => id !== row.id)));
 
   const selectionOf = (row) => {
-    if (!isEligible(row)) return EVIDENCE_BASELINE_SELECTION.NOT_ELIGIBLE;
+    if (!row.isEligible) return EVIDENCE_BASELINE_SELECTION.NOT_ELIGIBLE;
     return included.includes(row.id) ? EVIDENCE_BASELINE_SELECTION.INCLUDED : EVIDENCE_BASELINE_SELECTION.NOT_INCLUDED;
   };
 
@@ -156,12 +152,12 @@ const EvidenceBaselinesPage = () => {
       header: "Use",
       width: "90px",
       render: (row) =>
-        isEligible(row) ? (
+        row.isEligible ? (
           <Checkbox
             colorScheme="navy"
             isChecked={included.includes(row.id)}
             onChange={(e) => toggle(row, e.target.checked)}
-            aria-label={`Use ${row.displayId} in the baseline`}
+            aria-label={`Use ${row.displayId} v${row.version} in the baseline`}
           >
             <Text as="span" fontSize="sm">
               {included.includes(row.id) ? "Yes" : "No"}
@@ -176,7 +172,7 @@ const EvidenceBaselinesPage = () => {
     {
       key: "status",
       header: "Intake status",
-      render: (row) => <RepoStatusBadge repository={REPOSITORY_KEYS.EVIDENCE} status={row.statusCode} size="sm" />,
+      render: (row) => <RepoStatusBadge repository={REPOSITORY_KEYS.EVIDENCE} status={row.status} size="sm" />,
     },
     { key: "selection", header: "Selection", render: selectionOf },
   ];
@@ -184,33 +180,35 @@ const EvidenceBaselinesPage = () => {
   const authorize = async () => {
     setIsSaving(true);
     try {
-      const baseline = await authorizeEvidenceBaseline({
-        evidenceIds: included,
-        purpose,
-        authorizedBy: getUserName(getStoredUser()) || undefined,
-      });
-      confirm.onClose();
+      const baseline = await authorizeEvidenceBaseline(
+        { draftId: draft?.id, evidenceIds: included, purpose: purpose.trim() },
+        projectId
+      );
       toast.success(`Baseline ${baseline.version} authorized`);
-      setPurpose("");
-      await load();
     } catch (err) {
-      confirm.onClose();
       toast.error(err.message);
     } finally {
+      confirm.onClose();
+      await load(); // also after a refusal: the draft was saved, or an item's status changed
       setIsSaving(false);
     }
   };
 
-  const historyItems = baselines.map((b) => ({
+  const openBaseline = (id) =>
+    getEvidenceBaseline(id, projectId)
+      .then(setViewing)
+      .catch((err) => toast.error(err.message));
+
+  const historyItems = authorized.map((b) => ({
     id: b.id,
     person: b.authorizedBy,
     date: b.authorizedAt,
     decision: EVIDENCE_BASELINE_STATUS_LABELS[b.status] || b.status,
-    details: [`Baseline ${b.version} · ${b.items.length} evidence version${b.items.length === 1 ? "" : "s"}`, b.purpose]
+    details: [`Baseline ${b.version} · ${b.itemCount} evidence version${b.itemCount === 1 ? "" : "s"}`, b.purpose]
       .filter(Boolean)
       .join("\n"),
     action: (
-      <Button variant="ghost" size="sm" onClick={() => setViewing(b)}>
+      <Button variant="ghost" size="sm" onClick={() => openBaseline(b.id)}>
         View
       </Button>
     ),
@@ -241,7 +239,7 @@ const EvidenceBaselinesPage = () => {
 
       <Flex justify="space-between" gap={3} wrap="wrap">
         {prior ? (
-          <Button variant="outline" onClick={() => setViewing(prior)}>
+          <Button variant="outline" onClick={() => openBaseline(prior.id)}>
             View prior baseline {prior.version}
           </Button>
         ) : (
