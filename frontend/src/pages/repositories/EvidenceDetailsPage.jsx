@@ -3,10 +3,10 @@
 // Inspect the original evidence: package contents (FileManifestTree), the evidence record
 // (category, source, status, limitations), version history (every version is kept, each
 // with its own files), Download manifest, Download original (authorized users only) and
-// Start intake review (only while Pending Review; opens Screen 4, S3-14).
-// Picking a version in the history shows that version's files and status.
+// Start intake review (while Pending Review or On Hold; opens Screen 4, S3-14).
+// Picking a version in the history loads and shows that version's record and files.
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Box, Flex, Grid, Heading, Stack, Text } from "@chakra-ui/react";
 import { FiAlertCircle, FiAlertTriangle, FiDownload, FiInfo } from "react-icons/fi";
@@ -18,14 +18,15 @@ import RepoStatusBadge from "../../components/common/RepoStatusBadge";
 import SectionCard from "../../components/common/SectionCard";
 import { useAppToast } from "../../components/common/Toast";
 import VersionHistoryList from "../../components/prompts/VersionHistoryList";
-import { EVIDENCE_STATUS, INGESTION_STATUS, SECURITY_STATUS } from "../../config/evidence";
+import { INGESTION_STATUS, SECURITY_STATUS, isReviewable } from "../../config/evidence";
 import { REPOSITORY_KEYS } from "../../config/repositories";
 import { evidenceReviewPath } from "../../config/routes";
-import { getRepositoryStatusLabel } from "../../config/statusConfig";
 import {
+  canDownloadOriginal,
   downloadEvidenceManifest,
   downloadEvidenceOriginal,
   getEvidence,
+  getEvidenceVersion,
 } from "../../services/evidence.service";
 import { formatDateTime } from "../../utils/date";
 
@@ -56,6 +57,7 @@ const VersionNote = ({ version }) => {
     note = { tone: "warning", icon: FiAlertTriangle, text: "Some files could not be processed – see the failed files below." };
   }
   if (!note) return null;
+  const reasons = [...version.securityFindings, ...version.ingestionMessages]; // from the server
   return (
     <Flex
       gap={2}
@@ -70,7 +72,7 @@ const VersionNote = ({ version }) => {
       color="text.primary"
     >
       <Box as={note.icon} mt="2px" color={`status.${note.tone}.fg`} aria-hidden="true" />
-      <Text>{note.text}</Text>
+      <Text>{[note.text, ...reasons].join(" ")}</Text>
     </Flex>
   );
 };
@@ -82,17 +84,24 @@ const EvidenceDetailsPage = () => {
   const [record, setRecord] = useState(null);
   const [error, setError] = useState(null);
   const [reloadCount, setReloadCount] = useState(0);
-  const [shownVersion, setShownVersion] = useState(null);
+  const [version, setVersion] = useState(null); // the version shown
+  const [canDownload, setCanDownload] = useState(false);
+  const pickedId = useRef(null); // ignore a slower answer for an earlier pick
 
   useEffect(() => {
     let isCurrent = true;
     setRecord(null);
     setError(null);
+    setCanDownload(false);
+    canDownloadOriginal(projectId)
+      .then((allowed) => isCurrent && setCanDownload(allowed))
+      .catch(() => {}); // the button stays hidden
     getEvidence(evidenceId, projectId)
       .then((data) => {
         if (!isCurrent) return;
+        pickedId.current = data.id;
         setRecord(data);
-        setShownVersion(data.version);
+        setVersion(data);
       })
       .catch((err) => isCurrent && setError(err));
     return () => {
@@ -120,13 +129,20 @@ const EvidenceDetailsPage = () => {
     );
   }
 
-  const version = record.versions.find((v) => v.version === shownVersion) || record.versions[0];
-  const isPendingReview = record.statusCode === EVIDENCE_STATUS.PENDING_REVIEW;
+  const showVersion = async (id) => {
+    pickedId.current = id;
+    try {
+      const data = id === record.id ? record : await getEvidenceVersion(id, projectId);
+      if (pickedId.current === id) setVersion(data);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
 
   const historyItems = record.versions.map((v) => ({
-    id: v.version,
+    id: v.id,
     version: `v${v.version}`,
-    status: getRepositoryStatusLabel(EVIDENCE, v.status),
+    status: v.status,
     summary: [
       v.isCurrent ? "Current submission" : "Retained historical version",
       [v.uploadedBy, formatDateTime(v.uploadedAt, "")].filter(Boolean).join(", "),
@@ -135,15 +151,14 @@ const EvidenceDetailsPage = () => {
       .join(" · "),
   }));
 
-  const download = (action) =>
-    action(record, version.version).catch((err) => toast.error(err.message));
+  const download = (action) => action(version, projectId).catch((err) => toast.error(err.message));
 
   return (
     <Stack spacing={5}>
       <Flex justify="space-between" align="flex-start" gap={3} wrap="wrap">
         <Box>
           <Heading as="h1" size="lg" color="text.primary">
-            {record.name}
+            {version.name}
           </Heading>
           <Flex align="center" gap={2} mt={2} wrap="wrap">
             <DisplayIdChip id={record.displayId} />
@@ -153,7 +168,7 @@ const EvidenceDetailsPage = () => {
             </Text>
           </Flex>
         </Box>
-        {isPendingReview && (
+        {isReviewable(record) && (
           <Button onClick={() => navigate(evidenceReviewPath(projectId, [record.displayId]))}>
             Start intake review
           </Button>
@@ -163,30 +178,30 @@ const EvidenceDetailsPage = () => {
       <Grid templateColumns={{ base: "1fr", lg: "1fr 1fr" }} gap={5} alignItems="start">
         <SectionCard title="Package contents">
           <VersionNote version={version} />
-          <FileManifestTree rootLabel={version.fileName} files={version.files || []} />
+          <FileManifestTree rootLabel={version.fileName} files={version.files} />
         </SectionCard>
 
         <Stack spacing={5}>
           <SectionCard title="Evidence record">
             <Stack spacing={2.5}>
-              <RecordLine label="Category">{record.category}</RecordLine>
-              <RecordLine label="Source">{record.provenance}</RecordLine>
+              <RecordLine label="Category">{version.category}</RecordLine>
+              <RecordLine label="Source">{version.provenance}</RecordLine>
               <RecordLine label="Status">
                 <RepoStatusBadge repository={EVIDENCE} status={version.status} size="sm" />
               </RecordLine>
-              <RecordLine label="Known limitations">{record.limitations}</RecordLine>
+              <RecordLine label="Known limitations">{version.limitations}</RecordLine>
               <RecordLine label="Manifest">
                 <Button
                   variant="ghost"
                   size="sm"
                   leftIcon={<FiDownload />}
                   onClick={() => download(downloadEvidenceManifest)}
-                  isDisabled={!(version.files || []).length}
+                  isDisabled={!version.files.length}
                 >
                   Download manifest
                 </Button>
               </RecordLine>
-              {record.canDownloadOriginal && (
+              {canDownload && (
                 <RecordLine label="Original">
                   <Button variant="ghost" size="sm" leftIcon={<FiDownload />} onClick={() => download(downloadEvidenceOriginal)}>
                     Download original
@@ -201,8 +216,8 @@ const EvidenceDetailsPage = () => {
 
           <VersionHistoryList
             versions={historyItems}
-            selectedId={version.version}
-            onSelect={(v) => setShownVersion(v.id)}
+            selectedId={version.id}
+            onSelect={(v) => showVersion(v.id)}
             showDetails={false}
           />
         </Stack>
