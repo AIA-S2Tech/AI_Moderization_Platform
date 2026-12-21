@@ -1,9 +1,11 @@
-# Working / Generated Artifact APIs (S2-32). All routes need a valid access token.
+# Working / Generated Artifact APIs (S2-32, S3-32). All routes need a valid access token.
 #
 #   GET   /api/projects/:projectId/artifacts               list (search, filters, paging)
+#   GET   /api/projects/:projectId/artifacts/:id           details: versions, reviews, traceability
 #   POST  /api/projects/:projectId/artifact-folders        create a folder ("+ New Folder")
 #   PATCH /api/projects/:projectId/artifacts/:id/status    move an artifact along its review lifecycle
 #
+# Details are built in artifact_details.py.
 # Status and type are codes (IN_REVIEW, REPORT, …); responses also carry the label to show.
 # Every status change is written to artifact_status_history (who, when).
 # Soft-deleted artifacts / folders are left out.
@@ -19,6 +21,8 @@ from sqlalchemy.orm import joinedload
 from extensions import db
 from app.core.models import Capability
 from app.projects.schemas import user_display_name
+from app.repositories.artifact_details import artifact_details
+from app.repositories.evidence_permissions import require_evidence_permission
 from app.repositories.evidence_routes import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -35,7 +39,12 @@ from app.repositories.models import (
     ArtifactVersion,
     LookupValue,
 )
-from app.repositories.status_maps import ARTIFACT_STATUS_LABELS
+from app.repositories.status_maps import (
+    ARTIFACT_ORIGIN_LABELS,
+    ARTIFACT_PROVENANCE_LABELS,
+    ARTIFACT_STATUS_LABELS,
+)
+from app.scope.models import Deliverable
 
 artifacts_bp = Blueprint("artifacts", __name__)
 
@@ -48,23 +57,46 @@ NEXT_STATUS = {
 }
 
 FOLDER_NAME_MAX = 150
+MAX_PAGE = 1_000_000        # a larger offset does not fit in the database
 
 
 def _date(value):
     return value.astimezone(timezone.utc).date().isoformat() if value else None
 
 
-def _dump_artifact(artifact, type_labels):
+def _text_param(name):
+    """A text query parameter; PostgreSQL text cannot hold NUL characters."""
+    return (request.args.get(name) or "").replace("\x00", "").strip()
+
+
+def _deliverables(artifacts):
+    """{deliverable id: Deliverable} of these artifacts."""
+    ids = {a.deliverable_id for a in artifacts if a.deliverable_id}
+    return {d.id: d for d in Deliverable.query.filter(Deliverable.id.in_(ids))} if ids else {}
+
+
+def _dump_artifact(artifact, type_labels, deliverables):
     version = artifact.current_version
     file = version.file if version else None
+    deliverable = deliverables.get(artifact.deliverable_id)
+    parent = artifact.parent
     return {
         "id": artifact.id,
+        "displayId": artifact.display_id,                     # AR-001
         "name": artifact.name,
         "type": artifact.artifact_type,
         "typeLabel": type_labels.get(artifact.artifact_type, artifact.artifact_type),
         "status": artifact.status,
         "statusLabel": ARTIFACT_STATUS_LABELS.get(artifact.status, artifact.status),
         "capability": artifact.capability.code,
+        "capabilityName": artifact.capability.name,
+        # Association: the deliverable, and for a supporting file the artifact it supports.
+        "deliverable": {"id": deliverable.code, "name": deliverable.name} if deliverable else None,
+        "parentArtifact": {"id": parent.id, "displayId": parent.display_id, "name": parent.name} if parent else None,
+        "origin": artifact.origin,
+        "originLabel": ARTIFACT_ORIGIN_LABELS[artifact.origin],
+        "provenanceStatus": artifact.provenance_status,       # INCOMPLETE: show the label
+        "provenanceLabel": ARTIFACT_PROVENANCE_LABELS[artifact.provenance_status],
         "folderId": artifact.folder_id,
         "version": artifact.current_version_label,
         "fileType": file.extension if file else None,
@@ -83,8 +115,9 @@ def _type_labels():
 def list_artifacts(project_id):
     """
     Query parameters (all optional):
-      search      text in the artifact name (case-insensitive)
+      search      text in the name or the artifact ID, e.g. AR-001 (case-insensitive)
       capability  workspace code, e.g. legacy-discovery
+      deliverable deliverable code, e.g. business-rule-catalog
       status      status code, e.g. IN_REVIEW
       page        1-based, default 1
       pageSize    default 10, max 100
@@ -94,7 +127,7 @@ def list_artifacts(project_id):
         return _error("Project not found", 404)
 
     try:
-        page = _positive_int("page", 1)
+        page = _positive_int("page", 1, MAX_PAGE)
         page_size = _positive_int("pageSize", DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
         status = request.args.get("status")
         if status and status not in ARTIFACT_STATUS_LABELS:
@@ -104,20 +137,31 @@ def list_artifacts(project_id):
 
     query = Artifact.query.filter_by(project_id=project_id, deleted_at=None)
 
-    search = (request.args.get("search") or "").strip()
+    search = _text_param("search")
     if search:
-        query = query.filter(Artifact.name.icontains(search, autoescape=True))
+        query = query.filter(
+            db.or_(
+                Artifact.name.icontains(search, autoescape=True),
+                Artifact.display_id.icontains(search, autoescape=True),
+            )
+        )
     if status:
         query = query.filter(Artifact.status == status)
-    capability = request.args.get("capability")
+    capability = _text_param("capability")
     if capability:
         query = query.join(Capability, Capability.id == Artifact.capability_id).filter(Capability.code == capability)
+    deliverable = _text_param("deliverable")
+    if deliverable:
+        # The same code exists once per methodology version.
+        ids = db.select(Deliverable.id).where(Deliverable.code == deliverable)
+        query = query.filter(Artifact.deliverable_id.in_(ids))
 
     total = query.count()
     items = (
         query.options(
             joinedload(Artifact.capability),
             joinedload(Artifact.owner),
+            joinedload(Artifact.parent),
             joinedload(Artifact.current_version).joinedload(ArtifactVersion.file),
         )
         .order_by(Artifact.updated_at.desc(), Artifact.id.desc())
@@ -127,14 +171,37 @@ def list_artifacts(project_id):
     )
 
     labels = _type_labels()
+    deliverables = _deliverables(items)
     return jsonify({
-        "data": [_dump_artifact(a, labels) for a in items],
+        "data": [_dump_artifact(a, labels, deliverables) for a in items],
         "pagination": {
             "page": page,
             "pageSize": page_size,
             "total": total,
             "totalPages": (total + page_size - 1) // page_size,
         },
+    }), 200
+
+
+# ── Details ─────────────────────────────────────────────────────────────
+@artifacts_bp.route("/artifacts/<int:artifact_id>", methods=["GET"])
+@jwt_required()
+@require_evidence_permission("view")  # any project member: it shows evidence and reviews
+def get_artifact(project_id, artifact_id):
+    """
+    The list row plus: description, created by / at, file, versions (newest first; origin,
+    parent, status, review history), supportingFiles, statusHistory (newest first) and the
+    traceability of the current version (run, prompt, evidence baseline, evidence, parent).
+    Anything that was not recorded is null.
+    """
+    artifact = Artifact.query.filter_by(id=artifact_id, project_id=project_id, deleted_at=None).first()
+    if not artifact:
+        return _error("Artifact not found", 404, code="ARTIFACT_NOT_FOUND")
+
+    labels = _type_labels()
+    return jsonify({
+        **_dump_artifact(artifact, labels, _deliverables([artifact])),
+        **artifact_details(artifact, labels),
     }), 200
 
 
@@ -225,4 +292,4 @@ def change_status(project_id, artifact_id):
     db.session.commit()
 
     logging.info("Artifact %s moved to %s by user %s", artifact.id, new_status, user_id)
-    return jsonify(_dump_artifact(artifact, _type_labels())), 200
+    return jsonify(_dump_artifact(artifact, _type_labels(), _deliverables([artifact]))), 200
