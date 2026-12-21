@@ -116,6 +116,32 @@ DISPOSITION_LABELS = {
     "ESCALATED": "Escalated",
 }
 
+# ── Runs (review packet, S3-24) ─────────────────────────────────────────
+# Codes from app/workspaces/models.py (action_runs, action_run_inputs).
+ACTION_RUN_STATUS_LABELS = {
+    "QUEUED": "Queued",
+    "RUNNING": "Running",
+    "COMPLETED": "Completed",
+    "FAILED": "Failed",
+    "CANCELLED": "Cancelled",
+    "BLOCKED": "Blocked",
+}
+ACTION_RUN_KIND_LABELS = {
+    "TEST": "Test run",                        # does not authorize production use
+    "PRODUCTION": "Production run",
+}
+ACTION_RUN_REVIEW_STATUS_LABELS = {
+    "NOT_REVIEWED": "Not Reviewed",
+    "IN_REVIEW": "In Review",
+    "VALIDATED": "Validated",
+    "REJECTED": "Rejected",
+}
+RUN_INPUT_STATUS_LABELS = {
+    "SUPPLIED": "Supplied",                    # sent to the AI
+    "EXCLUDED": "Excluded",                    # not sent; reason recorded
+    "FAILED": "Failed",                        # could not be read; reason recorded
+}
+
 # ── Certified knowledge ─────────────────────────────────────────────────
 CERTIFIED_STATUS_LABELS = {
     "CERTIFIED": "Certified",
