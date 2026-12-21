@@ -1,12 +1,14 @@
 // Upload & Categorize Evidence – Screen 2 (T-62, Evidence Repository v1.0 since S3-06, Evidence p2).
-// Accepts one file, a batch of related documents or one ZIP package as ONE evidence item,
-// or a new version of an existing item. Upload does not authorize AI use: the item is saved
+// Accepts one file, a batch of related documents or one ZIP package, or a new version of an
+// existing item (one file). The API saves each file of a batch as its own evidence item. Upload does not authorize AI use: the item is saved
 // as Pending Review. After saving, the server's security / processing results are shown
 // (quarantined file, processing failure) – never hidden.
 //
 // Props:
 //   isOpen, onClose
-//   onUploaded : (record) => void – after a save, e.g. reload the list
+//   onUploaded : () => void – after a save, e.g. reload the list
+//   capability : optional workspace key, e.g. "legacyDiscovery" – the upload is tagged with it,
+//                so it shows in that workspace's Evidence tab
 //
 // e.g. <UploadEvidenceModal isOpen={isOpen} onClose={onClose} onUploaded={reloadList} />
 
@@ -22,6 +24,7 @@ import TextInput from "../common/TextInput";
 import { useAppToast } from "../common/Toast";
 import {
   EVIDENCE_CATEGORIES,
+  EVIDENCE_SOURCES,
   EVIDENCE_UPLOAD,
   INGESTION_STATUS,
   SECURITY_STATUS,
@@ -30,20 +33,23 @@ import { listEvidence, uploadEvidence } from "../../services/evidence.service";
 
 const FORM_ID = "upload-evidence-form";
 const MODE = { NEW: "new", VERSION: "version" };
-const EMPTY_FORM = { parentId: "", name: "", category: "", provenance: "", version: "", limitations: "" };
+const EMPTY_FORM = { parentId: "", name: "", category: "", source: "", provenance: "", version: "", limitations: "" };
 
-// Server results of the new version that need the user's attention.
-const getUploadIssues = (record) => {
-  const current = (record.versions || []).find((v) => v.isCurrent) || {};
-  const failed = (current.files || []).filter((f) => f.extractionStatus === "FAILED");
+const savedName = (row) => `${row.displayId} v${row.version}`;
+
+// Server results of one saved file that need the user's attention, with the server's reasons.
+const getUploadIssues = (row) => {
   const issues = [];
-  if (current.securityStatus === SECURITY_STATUS.QUARANTINED) {
-    issues.push("The security scan quarantined this upload. It cannot be used until it is replaced with a safe file.");
+  const add = (text, reasons) => issues.push([`${savedName(row)}: ${text}`, ...reasons].join(" "));
+  if (row.securityStatus === SECURITY_STATUS.QUARANTINED) {
+    add("The security scan quarantined this upload. It cannot be used until it is replaced with a safe file.", row.securityFindings);
+  } else if (row.securityStatus === SECURITY_STATUS.FAILED) {
+    add("The security check could not be completed.", row.securityFindings);
   }
-  if (current.ingestionStatus === INGESTION_STATUS.FAILED) {
-    issues.push("The upload could not be processed. Replace it with a readable file.");
-  } else if (current.ingestionStatus === INGESTION_STATUS.PARTIAL) {
-    issues.push(`Some files could not be processed: ${failed.map((f) => f.path).join(", ")}.`);
+  if (row.ingestionStatus === INGESTION_STATUS.FAILED) {
+    add("The upload could not be processed. Replace it with a readable file.", row.ingestionMessages);
+  } else if (row.ingestionStatus === INGESTION_STATUS.PARTIAL) {
+    add("Some files could not be processed.", row.ingestionMessages);
   }
   return issues;
 };
@@ -65,7 +71,7 @@ const Note = ({ icon, tone = "info", children }) => (
   </Flex>
 );
 
-const UploadEvidenceModal = ({ isOpen, onClose, onUploaded }) => {
+const UploadEvidenceModal = ({ isOpen, onClose, onUploaded, capability }) => {
   const toast = useAppToast();
   const [mode, setMode] = useState(MODE.NEW);
   const [items, setItems] = useState([]);
@@ -125,8 +131,11 @@ const UploadEvidenceModal = ({ isOpen, onClose, onUploaded }) => {
     const next = {};
     if (!files.length) next.files = "Choose files or a ZIP package";
     if (mode === MODE.VERSION && !form.parentId) next.parentId = "Select the evidence item";
+    if (mode === MODE.VERSION && files.length > 1) next.files = "Choose one file for a new version";
     if (!form.name.trim()) next.name = "Enter an evidence name";
     if (!form.category) next.category = "Select a category";
+    // A new version keeps the source of the item.
+    if (mode === MODE.NEW && !form.source) next.source = "Select a source";
     if (!form.version.trim()) next.version = "Enter a version";
     const parent = items.find((i) => String(i.id) === form.parentId);
     if (mode === MODE.VERSION && parent && form.version.trim() === parent.version) {
@@ -147,24 +156,27 @@ const UploadEvidenceModal = ({ isOpen, onClose, onUploaded }) => {
     setSaveError("");
     const setAll = (percent) => setProgress(Object.fromEntries(files.map((f) => [f.name, percent])));
     try {
-      const record = await uploadEvidence(
+      const saved = await uploadEvidence(
         {
           files,
           parentId: mode === MODE.VERSION ? Number(form.parentId) : undefined,
           name: form.name.trim(),
           category: form.category,
+          source: form.source,
           provenance: form.provenance.trim(),
           version: form.version.trim(),
           limitations: form.limitations.trim(),
+          capability,
         },
         { onProgress: setAll }
       );
-      onUploaded?.(record);
-      const issues = getUploadIssues(record);
+      onUploaded?.();
+      const names = saved.map(savedName).join(", ");
+      const issues = saved.flatMap(getUploadIssues);
       if (issues.length) {
-        setResult({ record, issues });
+        setResult({ names, issues });
       } else {
-        toast.success(`${record.displayId} v${record.version} saved as Pending Review`);
+        toast.success(`${names} saved as Pending Review`);
         onClose();
       }
     } catch (err) {
@@ -193,10 +205,7 @@ const UploadEvidenceModal = ({ isOpen, onClose, onUploaded }) => {
       {result ? (
         <Stack spacing={3}>
           <Text color="text.primary">
-            <strong>
-              {result.record.displayId} v{result.record.version}
-            </strong>{" "}
-            was saved as Pending Review, but the server reported:
+            <strong>{result.names}</strong> saved as Pending Review, but the server reported:
           </Text>
           <Note icon={FiAlertTriangle} tone="warning">
             <Stack as="ul" spacing={1} pl={4}>
@@ -266,6 +275,17 @@ const UploadEvidenceModal = ({ isOpen, onClose, onUploaded }) => {
                 onChange={(value) => setField("category", value)}
                 error={errors.category}
               />
+              {mode === MODE.NEW && (
+                <Select
+                  label="Source"
+                  isRequired
+                  placeholder="Select source"
+                  options={EVIDENCE_SOURCES}
+                  value={form.source}
+                  onChange={(value) => setField("source", value)}
+                  error={errors.source}
+                />
+              )}
             </Stack>
             <TextInput
               label="Source / provenance"

@@ -262,7 +262,12 @@ const MethodologyWorkspaceTemplate = ({
       </Card>
 
       {/* Same modals as the repository pages (T-59, T-62) */}
-      <UploadEvidenceModal isOpen={openModal === "upload"} onClose={closeModal} onUploaded={refreshRepository} />
+      <UploadEvidenceModal
+        isOpen={openModal === "upload"}
+        onClose={closeModal}
+        onUploaded={refreshRepository}
+        capability={workspaceId}
+      />
       <NewFolderModal isOpen={openModal === "new-folder"} onClose={closeModal} onCreated={refreshRepository} />
     </Box>
   );
