@@ -22,7 +22,6 @@ const RepositoryPanelDemo = () => {
     onAction: (actionId) => setLastEvent(`${repo}: header button "${actionId}"`),
     onRowAction: (actionId, row) => setLastEvent(`${repo}: ⋮ "${actionId}" on "${row.name}"`),
     onSelectionChange: (ids) => ids.length && setLastEvent(`${repo}: ${ids.length} row(s) selected`),
-    onFilterClick: () => setLastEvent(`${repo}: filter button`),
   });
 
   // Upload Evidence demo: adds a sample item through the service, then reloads the panel
