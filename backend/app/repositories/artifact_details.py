@@ -145,9 +145,10 @@ def _review_history(assignments, reviews, dispositions, names):
     }
 
 
-def _versions(artifact, versions, run_ids):
-    """All versions, newest first, each with its own review history."""
-    assignments = (
+def _versions(artifact, versions, run_ids, show_reviews):
+    """All versions, newest first, each with its own review history. Without show_reviews
+    (client viewers) the assignments and reviews are left out; the lead's decisions stay."""
+    assignments = [] if not show_reviews else (
         ArtifactReviewAssignment.query.options(
             selectinload(ArtifactReviewAssignment.files).joinedload(ArtifactReviewFile.file)
         )
@@ -155,7 +156,7 @@ def _versions(artifact, versions, run_ids):
         .order_by(ArtifactReviewAssignment.assigned_at, ArtifactReviewAssignment.id)
         .all()
     )
-    reviews = (
+    reviews = [] if not show_reviews else (
         ArtifactReview.query.options(selectinload(ArtifactReview.files).joinedload(ArtifactReviewFile.file))
         .filter_by(artifact_id=artifact.id, status="SUBMITTED")
         .order_by(ArtifactReview.submitted_at, ArtifactReview.id)
@@ -360,8 +361,9 @@ def _status_history(artifact):
     ]
 
 
-def artifact_details(artifact, type_labels):
-    """What the details page needs on top of the list row."""
+def artifact_details(artifact, type_labels, show_reviews=True):
+    """What the details page needs on top of the list row. show_reviews: False for users who
+    may not see review instructions, documents and reviews (client viewers)."""
     versions = (
         ArtifactVersion.query.options(joinedload(ArtifactVersion.file))
         .filter_by(artifact_id=artifact.id)
@@ -375,7 +377,7 @@ def artifact_details(artifact, type_labels):
         "createdByName": _names([artifact.created_by]).get(artifact.created_by),
         "createdAt": _iso(artifact.created_at),
         "file": _file(artifact.current_version.file) if artifact.current_version else None,
-        "versions": _versions(artifact, versions, run_ids),
+        "versions": _versions(artifact, versions, run_ids, show_reviews),
         "supportingFiles": _supporting_files(artifact, type_labels),
         "statusHistory": _status_history(artifact),
         "traceability": _traceability(artifact, run_ids),
