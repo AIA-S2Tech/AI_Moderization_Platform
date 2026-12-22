@@ -28,6 +28,7 @@ import DependencyCheckPanelDemo from "./demos/DependencyCheckPanelDemo";
 import RepoBadgesDemo from "./demos/RepoBadgesDemo";
 import ReviewComponentsDemo from "./demos/ReviewComponentsDemo";
 import ArtifactReviewFieldsDemo from "./demos/ArtifactReviewFieldsDemo";
+import TraceabilityPanelDemo from "./demos/TraceabilityPanelDemo";
 
 const demos = [
   { id: "button", label: "Button", Component: ButtonDemo },
@@ -48,6 +49,7 @@ const demos = [
   { id: "repo-badges", label: "RepoStatusBadge / DisplayIdChip", Component: RepoBadgesDemo },
   { id: "review-components", label: "ChecklistPanel / ReasonDialog / HistoryTimeline", Component: ReviewComponentsDemo },
   { id: "artifact-review-fields", label: "ReviewerMultiSelect / RecommendationSelect", Component: ArtifactReviewFieldsDemo },
+  { id: "traceability-panel", label: "TraceabilityPanel", Component: TraceabilityPanelDemo },
 ];
 
 const UiKitPage = () => (
