@@ -1,45 +1,49 @@
-import React, { useState } from "react";
-import { Stack, useDisclosure } from "@chakra-ui/react";
+import React, { useCallback, useState } from "react";
+import { Flex, Heading, Stack, Text, useDisclosure } from "@chakra-ui/react";
+import { FiPlus } from "react-icons/fi";
 import RepositoryPanel from "../../components/repository/RepositoryPanel";
-import NewFolderModal from "../../components/repository/NewFolderModal";
-import InfoListCard from "../../components/common/InfoListCard";
-import { useAppToast } from "../../components/common/Toast";
-import { REPOSITORY_KEYS, getRepositoryConfig } from "../../config/repositories";
-import { changeArtifactStatus } from "../../services/repository.service";
+import UploadArtifactModal from "../../components/repository/UploadArtifactModal";
+import Button from "../../components/common/Button";
+import { ARTIFACT_LIBRARY_TEXT, ARTIFACT_REPOSITORY_CONFIG } from "../../config/artifacts";
+import { listArtifacts } from "../../services/artifact.service";
 
-// Working/Generated Artifact Repository page (/repositories/artifacts). Config only –
-// the panel, columns, tabs, filters and info text all come from config/repositories.js.
+// Artifact Repository – Screen 1 (S3-36, Artifact p1).
+// One flat, searchable library of the project's work products: search by name or ID, filter
+// by workspace, deliverable and status. Columns, filters and texts come from
+// ARTIFACT_REPOSITORY_CONFIG (config/artifacts.js); the list from services/artifact.service.js.
+// Layout as in the design: plain "Project artifacts" heading, Upload artifact as the main
+// button, then the table (no coloured panel header, no folders).
 const ArtifactRepositoryPage = () => {
-  const { title, tone, info } = getRepositoryConfig(REPOSITORY_KEYS.ARTIFACTS);
-  const newFolder = useDisclosure();
-  // Changing it makes the panel load the list again (after a folder is created).
+  const upload = useDisclosure();
+  // Changing it makes the panel load the list again (after an upload).
   const [refreshKey, setRefreshKey] = useState(0);
-  const toast = useAppToast();
-
-  // ⋮ Submit for Review: Generated → In Review, then reload the list.
-  const handleRowAction = (actionId, row) => {
-    if (actionId !== "submit-review") return;
-    changeArtifactStatus(row.id, "IN_REVIEW")
-      .then((artifact) => {
-        toast.success(`"${artifact.name}" submitted for review`);
-        setRefreshKey((n) => n + 1);
-      })
-      .catch((err) => toast.error(`Could not submit for review: ${err.message}`));
-  };
+  const loadItems = useCallback(() => listArtifacts(), []);
 
   return (
-    <Stack spacing={6}>
+    <Stack spacing={4}>
+      <Flex align="center" justify="space-between" gap={3} wrap="wrap">
+        <Heading as="h1" size="lg" color="text.primary">
+          {ARTIFACT_LIBRARY_TEXT.heading}
+        </Heading>
+        <Button leftIcon={<FiPlus />} onClick={upload.onOpen}>
+          Upload artifact
+        </Button>
+      </Flex>
+
       <RepositoryPanel
-        repository={REPOSITORY_KEYS.ARTIFACTS}
-        onAction={(actionId) => actionId === "new-folder" && newFolder.onOpen()}
-        onRowAction={handleRowAction}
+        repository={ARTIFACT_REPOSITORY_CONFIG}
+        loadItems={loadItems}
+        showHeader={false}
+        showTabs={false}
+        selectable={false}
+        footer={<Text textStyle="caption">{ARTIFACT_LIBRARY_TEXT.footer}</Text>}
         refreshKey={refreshKey}
       />
-      <InfoListCard number={info.number} title={title} tone={tone} listStyle="bullets" items={info.items} />
-      <NewFolderModal
-        isOpen={newFolder.isOpen}
-        onClose={newFolder.onClose}
-        onCreated={() => setRefreshKey((n) => n + 1)}
+
+      <UploadArtifactModal
+        isOpen={upload.isOpen}
+        onClose={upload.onClose}
+        onUploaded={() => setRefreshKey((n) => n + 1)}
       />
     </Stack>
   );

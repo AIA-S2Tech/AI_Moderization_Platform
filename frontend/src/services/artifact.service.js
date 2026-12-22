@@ -1,15 +1,24 @@
 // Artifact service (S3-29) – Artifact Repository v1.0 screens.
-// Mock-first: reads mocks/artifacts.js. When the artifact APIs are connected (S3-51) only
-// the function bodies change – names, arguments and returned shapes stay the same.
+// Mock-first: works on an in-memory copy of mocks/artifacts.js, so uploads last until the
+// page is reloaded. When the artifact APIs are connected (S3-51) only the function bodies
+// change – names, arguments and returned shapes stay the same.
+//
+// Every function is async and throws an Error with a plain `message` when it refuses.
 //
 // Rows carry labels for display, plus the codes:
 //   { id, displayId, name, workspace, workspaceKey, deliverable, deliverableId,
-//     version, status, statusCode }
+//     version, status, statusCode, provenanceStatus, provenanceLabel }
+//   provenanceLabel is "Incomplete provenance" for an imported file of unknown origin, else "".
 
 import { artifactsMock } from "../mocks/artifacts";
-import { ARTIFACT_STATUS_LABELS } from "../config/artifacts";
+import {
+  ARTIFACT_STATUS,
+  ARTIFACT_STATUS_LABELS,
+  INCOMPLETE_PROVENANCE_LABEL,
+  PROVENANCE_STATUS,
+} from "../config/artifacts";
 import { getDeliverable } from "../config/methodology";
-import { getCapabilityLabel } from "../config/repositories";
+import { REPOSITORY_KEYS, formatDisplayId, getCapabilityLabel } from "../config/repositories";
 
 // The current project – same rule as services/evidence.service.js.
 const PROJECT_ID = Number(process.env.REACT_APP_PROJECT_ID || 1);
@@ -18,6 +27,11 @@ const PROJECT_ID = Number(process.env.REACT_APP_PROJECT_ID || 1);
 const MOCK_DELAY_MS = 300;
 
 const respond = (value) => new Promise((resolve) => setTimeout(() => resolve(value), MOCK_DELAY_MS));
+const fail = (message) =>
+  new Promise((_, reject) => setTimeout(() => reject(new Error(message)), MOCK_DELAY_MS));
+
+// In-memory copy so uploads made during a session stick until the page is reloaded.
+const items = JSON.parse(JSON.stringify(artifactsMock));
 
 const toRow = (artifact) => ({
   id: artifact.id,
@@ -30,6 +44,8 @@ const toRow = (artifact) => ({
   version: artifact.version,
   status: ARTIFACT_STATUS_LABELS[artifact.status] || artifact.status,
   statusCode: artifact.status,
+  provenanceStatus: artifact.provenanceStatus,
+  provenanceLabel: artifact.provenanceStatus === PROVENANCE_STATUS.INCOMPLETE ? INCOMPLETE_PROVENANCE_LABEL : "",
 });
 
 /**
@@ -41,7 +57,7 @@ const toRow = (artifact) => ({
  */
 export const listArtifacts = async ({ workspace, deliverable, status } = {}, projectId = PROJECT_ID) =>
   respond(
-    artifactsMock
+    items
       .filter(
         (a) =>
           a.projectId === Number(projectId) &&
@@ -51,3 +67,52 @@ export const listArtifacts = async ({ workspace, deliverable, status } = {}, pro
       )
       .map(toRow)
   );
+
+/**
+ * Upload an artifact (practitioner work or an existing output) or a new version of one
+ * (parentId). The original of every earlier version is kept. Author and date are recorded
+ * by the server.
+ * @param {{ file: File, name: string, workspace: string, deliverable?: string,
+ *           version: string, parentId?: number }} upload – workspace / deliverable are codes
+ * @param {number|string} [projectId] – defaults to the current project
+ * @returns {Promise<object>} the saved row
+ */
+export const uploadArtifact = async (upload, projectId = PROJECT_ID) => {
+  const { file, name, workspace, deliverable, version, parentId } = upload || {};
+  if (!file) return fail("Choose a file to upload.");
+  if (!name || !name.trim()) return fail("Enter an artifact name.");
+  if (!workspace) return fail("Select a workspace.");
+  if (!version || !version.trim()) return fail("Enter a version.");
+  const project = Number(projectId);
+
+  if (parentId) {
+    const artifact = items.find((a) => a.id === Number(parentId) && a.projectId === project);
+    if (!artifact) return fail("The artifact for this new version was not found.");
+    if (artifact.version === version.trim()) {
+      return fail(`Version ${artifact.version} already exists for ${artifact.displayId}.`);
+    }
+    Object.assign(artifact, {
+      name: name.trim(),
+      version: version.trim(),
+      status: ARTIFACT_STATUS.GENERATED,
+    });
+    return respond(toRow(artifact));
+  }
+
+  const projectItems = items.filter((a) => a.projectId === project);
+  const nextNumber = Math.max(0, ...projectItems.map((a) => Number(a.displayId.split("-")[1]) || 0)) + 1;
+  const artifact = {
+    id: Math.max(0, ...items.map((a) => a.id)) + 1,
+    projectId: project,
+    displayId: formatDisplayId(REPOSITORY_KEYS.ARTIFACTS, nextNumber),
+    name: name.trim(),
+    workspace,
+    deliverable: deliverable || null,
+    version: version.trim(),
+    status: ARTIFACT_STATUS.GENERATED,
+    // Uploaded here, so the uploader and date are known (recorded by the server).
+    provenanceStatus: PROVENANCE_STATUS.COMPLETE,
+  };
+  items.push(artifact);
+  return respond(toRow(artifact));
+};

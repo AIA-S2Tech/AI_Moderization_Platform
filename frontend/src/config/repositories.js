@@ -13,6 +13,7 @@
 //       { key, header, type?, width?, sortable? }
 //       type: text (default) | file (FileTypeIcon + name) | status (StatusBadge)
 //             | date (MM/DD/YYYY) | capability (workspace label)
+//             | displayId (EV-001 chip) | artifactName (name + "Incomplete provenance" label)
 //   defaultColumns             : column keys shown on most tabs, in order
 //   defaultSort                : { key, direction } used by tabs without their own sort
 //   tabs                       : [{ id, label, sort?, columns? }] – a tab can change the
