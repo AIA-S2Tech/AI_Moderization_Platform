@@ -3,8 +3,9 @@
 // they are illustrative.
 //   workspace   : key from config/routes.js WORKSPACE_ROUTES
 //   deliverable : id from config/methodology.js DELIVERABLES (the Association column)
+//   provenanceStatus : COMPLETE, or INCOMPLETE for an imported file whose origin is unknown
 
-import { ARTIFACT_STATUS } from "../config/artifacts";
+import { ARTIFACT_STATUS, PROVENANCE_STATUS } from "../config/artifacts";
 
 const PROJECT_ID = 1; // Eligibility Modernization (mocks/scope.js)
 
@@ -18,6 +19,7 @@ export const artifactsMock = [
     deliverable: "system-overview",
     version: "1.0",
     status: ARTIFACT_STATUS.REVIEWED,
+    provenanceStatus: PROVENANCE_STATUS.COMPLETE,
   },
   {
     id: 2,
@@ -28,6 +30,7 @@ export const artifactsMock = [
     deliverable: "application-component-inventory",
     version: "1.1",
     status: ARTIFACT_STATUS.IN_REVIEW,
+    provenanceStatus: PROVENANCE_STATUS.COMPLETE,
   },
   {
     id: 3,
@@ -38,6 +41,7 @@ export const artifactsMock = [
     deliverable: "application-component-inventory",
     version: "1.0",
     status: ARTIFACT_STATUS.AVAILABLE,
+    provenanceStatus: PROVENANCE_STATUS.COMPLETE,
   },
   {
     id: 4,
@@ -48,6 +52,7 @@ export const artifactsMock = [
     deliverable: "evidence-gap-analysis",
     version: "1.0",
     status: ARTIFACT_STATUS.REVISION_REQUIRED,
+    provenanceStatus: PROVENANCE_STATUS.COMPLETE,
   },
   {
     id: 5,
@@ -58,5 +63,6 @@ export const artifactsMock = [
     deliverable: "evidence-gap-analysis",
     version: "1.0",
     status: ARTIFACT_STATUS.AVAILABLE,
+    provenanceStatus: PROVENANCE_STATUS.COMPLETE,
   },
 ];

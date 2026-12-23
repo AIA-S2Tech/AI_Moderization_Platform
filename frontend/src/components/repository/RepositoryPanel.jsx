@@ -49,6 +49,7 @@ import DisplayIdChip from "../common/DisplayIdChip";
 import FileTypeIcon from "../common/FileTypeIcon";
 import RowActionMenu from "../common/RowActionMenu";
 import EmptyState from "../common/EmptyState";
+import StatusBadge from "../common/StatusBadge";
 import { getRepositoryConfig, getCapabilityLabel } from "../../config/repositories";
 import { getRepositoryItems } from "../../services/repository.service";
 import { formatDate } from "../../utils/date";
@@ -74,6 +75,14 @@ const renderCell = (column, row, repositoryKey) => {
           <Text as="span" noOfLines={1} title={row.name}>
             {row.name}
           </Text>
+        </Flex>
+      );
+    case "artifactName":
+      // Artifact name + "Incomplete provenance" for an imported file of unknown origin (S3-36).
+      return (
+        <Flex align="center" gap={2} wrap="wrap">
+          <Text as="span">{row[column.key]}</Text>
+          {row.provenanceLabel && <StatusBadge status={row.provenanceLabel} size="sm" />}
         </Flex>
       );
     case "status":
