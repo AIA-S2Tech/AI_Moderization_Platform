@@ -23,7 +23,16 @@ EVIDENCE_PERMISSIONS = {
     # Review packet (S3-24): the exact inputs of a run. Everyone in the project except
     # client viewers - to be confirmed by the lead.
     "view_review_packet": ("LEAD", "PRACTITIONER", "APPROVER", "SME"),
+    # Artifact review assignments (S3-38): the project lead assigns and cancels.
+    "assign_review": ("LEAD",),
+    # Review instructions, review documents and reviews of an artifact (S3-38): not client viewers.
+    "view_reviews": ("LEAD", "PRACTITIONER", "APPROVER", "SME"),
+    # Download any artifact version (S3-37). Client viewers can download certified versions only.
+    "download_artifact": ("LEAD", "PRACTITIONER", "APPROVER", "SME"),
 }
+
+# Project roles that can be assigned an artifact review (S3-38). Client viewers cannot.
+REVIEWER_ROLES = ("LEAD", "PRACTITIONER", "APPROVER", "SME")
 
 # These roles may approve evidence they uploaded themselves.
 SELF_APPROVAL_ROLES = ("LEAD",)
@@ -33,6 +42,11 @@ def _roles(project_id):
     """The signed-in user's roles in the project; empty when they are not a member."""
     members = ProjectMember.query.filter_by(project_id=project_id, user_id=int(get_jwt_identity()))
     return {member.project_role for member in members}
+
+
+def has_permission(project_id, action):
+    """True when the signed-in user has one of the roles allowed for the action."""
+    return not _roles(project_id).isdisjoint(EVIDENCE_PERMISSIONS[action])
 
 
 def can_approve_own_uploads(project_id):

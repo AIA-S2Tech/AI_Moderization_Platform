@@ -22,7 +22,7 @@ from extensions import db
 from app.core.models import Capability
 from app.projects.schemas import user_display_name
 from app.repositories.artifact_details import artifact_details
-from app.repositories.evidence_permissions import require_evidence_permission
+from app.repositories.evidence_permissions import has_permission, require_evidence_permission
 from app.repositories.evidence_routes import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -186,7 +186,7 @@ def list_artifacts(project_id):
 # ── Details ─────────────────────────────────────────────────────────────
 @artifacts_bp.route("/artifacts/<int:artifact_id>", methods=["GET"])
 @jwt_required()
-@require_evidence_permission("view")  # any project member: it shows evidence and reviews
+@require_evidence_permission("view")  # any project member; reviews are hidden from client viewers
 def get_artifact(project_id, artifact_id):
     """
     The list row plus: description, created by / at, file, versions (newest first; origin,
@@ -201,7 +201,7 @@ def get_artifact(project_id, artifact_id):
     labels = _type_labels()
     return jsonify({
         **_dump_artifact(artifact, labels, _deliverables([artifact])),
-        **artifact_details(artifact, labels),
+        **artifact_details(artifact, labels, has_permission(project_id, "view_reviews")),
     }), 200
 
 

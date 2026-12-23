@@ -67,6 +67,10 @@ def create_app():
 
     from app.repositories.artifact_routes import artifacts_bp  # S2-32: /artifacts, /artifact-folders
     app.register_blueprint(artifacts_bp, url_prefix="/api/projects/<int:project_id>")
+    from app.repositories.artifact_upload_routes import artifact_uploads_bp  # S3-37: upload, new version, download
+    app.register_blueprint(artifact_uploads_bp, url_prefix="/api/projects/<int:project_id>")
+    from app.repositories.artifact_review_routes import artifact_reviews_bp  # S3-38: review assignments
+    app.register_blueprint(artifact_reviews_bp, url_prefix="/api/projects/<int:project_id>")
 
     from app.repositories.certified_routes import certified_bp  # S2-32
     app.register_blueprint(certified_bp, url_prefix="/api/projects/<int:project_id>/certified-items")
