@@ -79,3 +79,45 @@ export const ARTIFACT_REPOSITORY_CONFIG = {
   rowActions: [],
   empty: { title: "No artifacts yet", message: "Upload a work product or run an approved action in a workspace." },
 };
+
+// ── Screen 2: Artifact Details & History (S3-41) and lead disposition (S3-42) ──
+
+// How a version was made (artifact_versions.origin).
+export const VERSION_ORIGIN_LABELS = {
+  ORIGINAL_GENERATION: "Original generation",
+  CONTROLLED_REVISION: "Controlled revision",
+  MANUAL_UPLOAD: "Manual upload",
+  IMPORTED: "Imported",
+};
+
+// The project lead's overall outcome for one version (artifact_dispositions.outcome).
+// Separate from the reviewers' recommendations: nothing is accepted automatically.
+export const DISPOSITION_OUTCOME = {
+  ACCEPT: "ACCEPTED",
+  REVISION_REQUIRED: "REVISION_REQUIRED",
+  ESCALATE: "ESCALATED",
+};
+
+// Same words as the recommendations (Artifact p4-p5).
+export const DISPOSITION_OUTCOME_LABELS = {
+  [DISPOSITION_OUTCOME.ACCEPT]: "Accept",
+  [DISPOSITION_OUTCOME.REVISION_REQUIRED]: "Revision required",
+  [DISPOSITION_OUTCOME.ESCALATE]: "Escalate",
+};
+
+// Outcome → the artifact's new status (same rule as the database trigger).
+export const DISPOSITION_STATUS = {
+  [DISPOSITION_OUTCOME.ACCEPT]: ARTIFACT_STATUS.REVIEWED,
+  [DISPOSITION_OUTCOME.REVISION_REQUIRED]: ARTIFACT_STATUS.REVISION_REQUIRED,
+  [DISPOSITION_OUTCOME.ESCALATE]: ARTIFACT_STATUS.ESCALATED,
+};
+
+// The lead records an outcome while the version is In Review.
+export const canRecordDisposition = (artifact) => Boolean(artifact) && artifact.statusCode === ARTIFACT_STATUS.IN_REVIEW;
+
+export const ARTIFACT_DETAILS_TEXT = {
+  escalatedTitle: "Escalated – blocked pending resolution",
+  escalatedMessage: "This version cannot be accepted or certified until the escalation is resolved.",
+  dispositionNote:
+    "Record the overall outcome for this version. Reviewer recommendations are shown for reference; nothing is accepted automatically.",
+};
