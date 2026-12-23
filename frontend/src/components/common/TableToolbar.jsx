@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { Box, Flex } from "@chakra-ui/react";
+import { Box, Flex, Icon, Menu, MenuButton, MenuItem, MenuList } from "@chakra-ui/react";
 import { FiFilter } from "react-icons/fi";
 import Button from "./Button";
 import SearchInput from "./SearchInput";
@@ -13,7 +13,6 @@ const TableToolbar = ({
   onChange,
   searchPlaceholder = "Search…",
   initialState,
-  onFilterClick,
   ...rest
 }) => {
   const [state, setState] = useState(() => ({
@@ -33,6 +32,10 @@ const TableToolbar = ({
     (search) => update({ ...state, search }),
     [state, update]
   );
+
+  // Filter icon menu (BUG-006): "Clear filters" sets every selected dropdown back to "All".
+  // The search stays.
+  const handleClearFilters = () => update({ ...state, filters: emptyFilters(filters) });
 
   const handleFilter = (key, value) =>
     update({ ...state, filters: { ...state.filters, [key]: value } });
@@ -59,13 +62,16 @@ const TableToolbar = ({
         </Box>
       ))}
 
-      <Button
-        variant="outline"
-        size="sm"
-        icon={<FiFilter />}
-        aria-label="More filters"
-        onClick={onFilterClick}
-      />
+      <Menu placement="bottom-end">
+        {/* MenuButton wraps its content in a <span>, so the icon goes inside as a child
+            (an `icon` prop would be ignored and the button would look empty – see RowActionMenu). */}
+        <MenuButton as={Button} variant="outline" size="sm" px={0} aria-label="Filter options">
+          <Icon as={FiFilter} display="block" mx="auto" aria-hidden="true" />
+        </MenuButton>
+        <MenuList minW="auto" py={1} fontSize="sm" zIndex="dropdown">
+          <MenuItem onClick={handleClearFilters}>Clear filters</MenuItem>
+        </MenuList>
+      </Menu>
     </Flex>
   );
 };

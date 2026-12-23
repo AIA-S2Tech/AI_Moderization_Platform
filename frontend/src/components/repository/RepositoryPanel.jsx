@@ -22,7 +22,6 @@
 //   onRowAction    : (actionId, row) => void – a ⋮ menu item was picked
 //   onRowClick     : optional (row) => void
 //   onSelectionChange : optional (selectedIds) => void
-//   onFilterClick  : optional () => void – the filter icon button next to the dropdowns
 //   refreshKey     : change it (e.g. a counter) to reload the list after an add
 //   loadItems      : optional ({ capability }) => Promise<rows> – loads the list instead of
 //                    services/repository.service.js (e.g. the Evidence v1.0 service, S3-03)
@@ -109,7 +108,6 @@ const RepositoryPanel = ({
   onRowAction,
   onRowClick,
   onSelectionChange,
-  onFilterClick,
   refreshKey,
   loadItems,
   footer,
@@ -329,7 +327,6 @@ const RepositoryPanel = ({
           filters={filters}
           searchPlaceholder={config.searchPlaceholder}
           onChange={handleQueryChange}
-          onFilterClick={onFilterClick}
         />
       </Box>
 
