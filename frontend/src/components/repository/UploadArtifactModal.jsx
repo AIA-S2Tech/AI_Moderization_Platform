@@ -7,6 +7,7 @@
 // Props:
 //   isOpen, onClose : modal state
 //   onUploaded      : optional (row) => void after a successful upload, e.g. reload the list
+//   parentId        : optional artifact id – opens as "New version" of that artifact (Details page)
 //
 // e.g. <UploadArtifactModal isOpen={upload.isOpen} onClose={upload.onClose} onUploaded={reload} />
 
@@ -26,7 +27,16 @@ const FORM_ID = "upload-artifact-form";
 const MODE = { NEW: "new", VERSION: "version" };
 const EMPTY_FORM = { parentId: "", name: "", workspace: "", deliverable: "", version: "" };
 
-const UploadArtifactModal = ({ isOpen, onClose, onUploaded }) => {
+// Form for a new version of `parent` (name, workspace and deliverable come from it).
+const versionFormOf = (parent) => ({
+  ...EMPTY_FORM,
+  parentId: String(parent.id),
+  name: parent.name,
+  workspace: parent.workspaceKey,
+  deliverable: parent.deliverableId || "",
+});
+
+const UploadArtifactModal = ({ isOpen, onClose, onUploaded, parentId }) => {
   const toast = useAppToast();
   const [mode, setMode] = useState(MODE.NEW);
   const [artifacts, setArtifacts] = useState([]);
@@ -44,9 +54,16 @@ const UploadArtifactModal = ({ isOpen, onClose, onUploaded }) => {
     setErrors({});
     setSaveError("");
     listArtifacts()
-      .then(setArtifacts)
+      .then((rows) => {
+        setArtifacts(rows);
+        const parent = parentId && rows.find((a) => a.id === Number(parentId));
+        if (parent) {
+          setMode(MODE.VERSION);
+          setForm(versionFormOf(parent));
+        }
+      })
       .catch(() => setArtifacts([]));
-  }, [isOpen]);
+  }, [isOpen, parentId]);
 
   const parentOptions = useMemo(
     () => artifacts.map((a) => ({ value: String(a.id), label: `${a.displayId} ${a.name} (v${a.version})` })),
@@ -65,15 +82,9 @@ const UploadArtifactModal = ({ isOpen, onClose, onUploaded }) => {
   };
 
   // A new version belongs to the same workspace and deliverable as its parent.
-  const pickParent = (parentId) => {
-    const parent = artifacts.find((a) => String(a.id) === parentId);
-    setForm((prev) => ({
-      ...prev,
-      parentId,
-      name: parent ? parent.name : prev.name,
-      workspace: parent ? parent.workspaceKey : prev.workspace,
-      deliverable: parent ? parent.deliverableId || "" : prev.deliverable,
-    }));
+  const pickParent = (id) => {
+    const parent = artifacts.find((a) => String(a.id) === id);
+    setForm((prev) => (parent ? { ...versionFormOf(parent), version: prev.version } : { ...prev, parentId: id }));
     setErrors((prev) => ({ ...prev, parentId: undefined, name: undefined, workspace: undefined }));
   };
 

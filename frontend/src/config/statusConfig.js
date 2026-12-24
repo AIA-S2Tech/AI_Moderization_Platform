@@ -86,6 +86,9 @@ export const STATUS_CONFIG = {
   "revision required": { label: "Revision Required", tone: "purple" },
   escalated: { label: "Escalated", tone: "danger" }, // blocks certification
   reviewed: { label: "Reviewed", tone: "success" },
+  // Reviewer recommendation / lead outcome (S3-41, S3-42). "Revision Required" and "Escalated" are above.
+  accept: { label: "Accept", tone: "success" },
+  escalate: { label: "Escalate", tone: "danger" },
   "incomplete provenance": { label: "Incomplete provenance", tone: "warning" }, // imported, origin unknown (S3-36)
   // Certified knowledge status.
   "decision ready": { label: "Decision Ready", tone: "success" },

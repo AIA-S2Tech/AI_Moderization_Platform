@@ -27,6 +27,7 @@ export const ROUTES = {
   EVIDENCE_REPOSITORY: "/repositories/evidence",
   // Evidence Details & Package Contents (S3-08); :evidenceId is the display ID, e.g. EV-001.
   EVIDENCE_DETAILS: "/projects/:id/evidence/:evidenceId",
+  ARTIFACT_DETAILS: "/projects/:id/artifacts/:artifactId", // S3-41
   // Evidence Intake Review (S3-14): one item, or several from "Review selected items"
   // (bulk: ?ids=EV-001,EV-004). Evidence Baselines (S3-15).
   EVIDENCE_INTAKE_REVIEW: "/projects/:id/evidence/:evidenceId/intake-review",
@@ -111,6 +112,7 @@ export const PRIVATE_PAGES = [
 
   // Home › Repositories › Evidence Repository › EV-001 (design: Evidence Repository / EV-001).
   { path: ROUTES.EVIDENCE_DETAILS, title: "Evidence Details", breadcrumb: ":evidenceId", parent: ROUTES.EVIDENCE_REPOSITORY },
+  { path: ROUTES.ARTIFACT_DETAILS, title: "Artifact Details", breadcrumb: ":artifactId", parent: ROUTES.ARTIFACT_REPOSITORY },
   // … › EV-001 › Intake review (design: Evidence Repository / EV-001 / Intake review).
   { path: ROUTES.EVIDENCE_INTAKE_REVIEW, title: "Evidence Intake Review", breadcrumb: "Intake review", parent: ROUTES.EVIDENCE_DETAILS },
   { path: ROUTES.EVIDENCE_BULK_REVIEW, title: "Evidence Intake Review", breadcrumb: "Intake review", parent: ROUTES.EVIDENCE_REPOSITORY },
@@ -137,6 +139,10 @@ export const PRIVATE_PAGES = [
   { path: ROUTES.PROMPT_LIBRARY, title: "Prompt Library", breadcrumb: "Prompt Management", parent: ROUTES.DASHBOARD },
   { path: ROUTES.DEV_UI_KIT, title: "UI Kit (internal)", breadcrumb: "UI Kit", parent: ROUTES.DASHBOARD },
 ];
+
+/** artifactDetailsPath(1, "AR-002") → "/projects/1/artifacts/AR-002" */
+export const artifactDetailsPath = (projectId, artifactId) =>
+  generatePath(ROUTES.ARTIFACT_DETAILS, { id: String(projectId), artifactId: String(artifactId) });
 
 /** evidenceDetailsPath(1, "EV-001") → "/projects/1/evidence/EV-001" */
 export const evidenceDetailsPath = (projectId, evidenceId) =>
