@@ -17,7 +17,7 @@ import {
   Text,
 } from "@chakra-ui/react";
 import { ChevronDownIcon } from "@chakra-ui/icons";
-import { FiBell,FiHelpCircle, FiLogOut, FiSearch, FiUser } from "react-icons/fi";
+import { FiBell, FiClipboard, FiHelpCircle, FiLogOut, FiSearch, FiUser } from "react-icons/fi";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { ROUTES } from "../../config/routes";
 import { logout } from "../../utils/auth";
@@ -203,6 +203,10 @@ const UserMenu = () => {
         <MenuDivider />
         <MenuItem as={RouterLink} to={ROUTES.PROFILE} icon={<Icon as={FiUser} />} fontSize="sm">
           Profile
+        </MenuItem>
+        {/* S3-46 */}
+        <MenuItem as={RouterLink} to={ROUTES.MY_REVIEW_ASSIGNMENTS} icon={<Icon as={FiClipboard} />} fontSize="sm">
+          My review assignments
         </MenuItem>
         <MenuItem onClick={logout} icon={<Icon as={FiLogOut} />} fontSize="sm" color="text.alert">
           Logout

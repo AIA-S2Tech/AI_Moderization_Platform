@@ -90,6 +90,9 @@ export const STATUS_CONFIG = {
   accept: { label: "Accept", tone: "success" },
   escalate: { label: "Escalate", tone: "danger" },
   "incomplete provenance": { label: "Incomplete provenance", tone: "warning" }, // imported, origin unknown (S3-36)
+  // Review assignment (S3-46). "In Progress" is above.
+  assigned: { label: "Assigned", tone: "info" },
+  submitted: { label: "Submitted", tone: "success" },
   // Certified knowledge status.
   "decision ready": { label: "Decision Ready", tone: "success" },
   withdrawn: { label: "Withdrawn", tone: "muted" }, // kept for history, never reused

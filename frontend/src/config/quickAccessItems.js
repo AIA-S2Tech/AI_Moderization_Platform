@@ -1,5 +1,14 @@
 // Quick Access panel config (T-27). QuickAccessPanel reads it, so the items are config only.
-import { FiAlertCircle, FiBarChart2, FiClipboard, FiFileText, FiFolder, FiSettings, FiSliders } from "react-icons/fi";
+import {
+  FiAlertCircle,
+  FiBarChart2,
+  FiCheckSquare,
+  FiClipboard,
+  FiFileText,
+  FiFolder,
+  FiSettings,
+  FiSliders,
+} from "react-icons/fi";
 import { ROUTES } from "./routes";
 
 // Quick Access panel (T-27), in mockup order.
@@ -19,6 +28,14 @@ export const QUICK_ACCESS_ITEMS = [
     title: "Artifact Repository",
     subtitle: "View all project artifacts",
     path: ROUTES.ARTIFACT_REPOSITORY,
+  },
+  // S3-46: the signed-in reviewer's artifact reviews.
+  {
+    id: "myReviews",
+    icon: FiCheckSquare,
+    title: "My Review Assignments",
+    subtitle: "Artifact reviews assigned to you",
+    path: ROUTES.MY_REVIEW_ASSIGNMENTS,
   },
   {
     id: "smeTasks",
