@@ -121,3 +121,59 @@ export const ARTIFACT_DETAILS_TEXT = {
   dispositionNote:
     "Record the overall outcome for this version. Reviewer recommendations are shown for reference; nothing is accepted automatically.",
 };
+
+// ── Screen 3: Assign Professional Review (S3-45) and My Review Assignments (S3-46) ──
+
+// One reviewer's assignment (artifact_review_assignments.status).
+export const REVIEW_ASSIGNMENT_STATUS = {
+  ASSIGNED: "ASSIGNED",
+  IN_PROGRESS: "IN_PROGRESS", // draft review saved
+  SUBMITTED: "SUBMITTED",
+  CANCELLED: "CANCELLED",
+};
+
+export const REVIEW_ASSIGNMENT_STATUS_LABELS = {
+  [REVIEW_ASSIGNMENT_STATUS.ASSIGNED]: "Assigned",
+  [REVIEW_ASSIGNMENT_STATUS.IN_PROGRESS]: "In Progress",
+  [REVIEW_ASSIGNMENT_STATUS.SUBMITTED]: "Submitted",
+  [REVIEW_ASSIGNMENT_STATUS.CANCELLED]: "Cancelled",
+};
+
+// Same limits as the review assignment API (S3-38).
+export const REVIEW_ASSIGNMENT_LIMITS = { reviewers: 20, instructions: 5000, documents: 10 };
+
+// Why a review cannot be assigned – same rules and words as the API (S3-38). A review can
+// be assigned while the artifact is Generated or In Review; a supporting file never.
+const NOT_ASSIGNABLE_REASON = {
+  [ARTIFACT_STATUS.AVAILABLE]: "Supporting files are reviewed as part of the artifact they support.",
+  [ARTIFACT_STATUS.REVISION_REQUIRED]: "Revision is required: upload a new version, then assign its review.",
+  [ARTIFACT_STATUS.ESCALATED]: "This artifact is escalated. The project lead has to resolve the escalation first.",
+  [ARTIFACT_STATUS.REVIEWED]: "This version has already been reviewed and accepted.",
+  [ARTIFACT_STATUS.CERTIFIED]: "This version is certified. Upload a new version to review changes.",
+};
+
+/** null when a review can be assigned, else the reason (artifact from getArtifact). */
+export const getAssignBlockReason = (artifact) => {
+  if (artifact.supportsId) return NOT_ASSIGNABLE_REASON[ARTIFACT_STATUS.AVAILABLE];
+  if ([ARTIFACT_STATUS.GENERATED, ARTIFACT_STATUS.IN_REVIEW].includes(artifact.statusCode)) return null;
+  return NOT_ASSIGNABLE_REASON[artifact.statusCode] || "This artifact cannot be assigned for review.";
+};
+
+// Texts of Screen 3 (Artifact p3) and the My Review Assignments list.
+export const ASSIGN_REVIEW_TEXT = {
+  heading: "New review assignment",
+  documentsHint: "Attach checklist, scorecard or instructions",
+  linkedTitle: "Automatically linked review materials",
+  linkedNote:
+    "Assigned artifact version, related supporting outputs, exact execution inputs and relevant evidence references. Authorized read-only access.",
+};
+
+export const MY_REVIEWS_TEXT = {
+  heading: "My review assignments",
+  emptyTitle: "No review assignments",
+  emptyMessage: "Artifact reviews assigned to you appear here.",
+};
+
+// ── Revise flow (S3-47): how a new version was made, chosen on upload ──
+// IMPORTED is only for imported artifacts, so it is not offered here.
+export const NEW_VERSION_ORIGINS = ["CONTROLLED_REVISION", "MANUAL_UPLOAD"];
