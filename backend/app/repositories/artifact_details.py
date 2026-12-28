@@ -285,9 +285,10 @@ def _evidence(artifact, run):
     ]
 
 
-def _traceability(artifact, run_ids):
-    """Where the current version came from."""
-    version = artifact.current_version
+def _traceability(artifact, run_ids, version=None):
+    """Where a version came from: the current one, unless another is given (the locked
+    version of a review assignment, S3-52)."""
+    version = version or artifact.current_version
     # A generated artifact without a version row yet still has its run.
     run_id = run_ids.get(version.id) if version else artifact.action_run_id
     run = db.session.get(ActionRun, run_id) if run_id else None
@@ -295,7 +296,7 @@ def _traceability(artifact, run_ids):
     evidence_source, evidence = _evidence(artifact, run)
     return {
         "versionId": version.id if version else None,
-        "version": artifact.current_version_label,
+        "version": version.version_label if version else artifact.current_version_label,
         "provenanceStatus": artifact.provenance_status,
         "provenanceLabel": ARTIFACT_PROVENANCE_LABELS[artifact.provenance_status],
         "provenanceNote": artifact.provenance_note,

@@ -29,6 +29,8 @@ EVIDENCE_PERMISSIONS = {
     "view_reviews": ("LEAD", "PRACTITIONER", "APPROVER", "SME"),
     # Download any artifact version (S3-37). Client viewers can download certified versions only.
     "download_artifact": ("LEAD", "PRACTITIONER", "APPROVER", "SME"),
+    # The overall review outcome of an artifact version (S3-54): the project lead.
+    "record_disposition": ("LEAD",),
 }
 
 # Project roles that can be assigned an artifact review (S3-38). Client viewers cannot.
