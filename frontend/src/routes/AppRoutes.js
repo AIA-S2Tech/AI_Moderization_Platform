@@ -37,6 +37,8 @@ import EvidenceDetailsPage from "../pages/repositories/EvidenceDetailsPage";
 import ArtifactDetailsPage from "../pages/repositories/ArtifactDetailsPage";
 import EvidenceIntakeReviewPage from "../pages/repositories/EvidenceIntakeReviewPage";
 import EvidenceBaselinesPage from "../pages/repositories/EvidenceBaselinesPage";
+import AssignReviewPage from "../pages/repositories/AssignReviewPage";
+import MyReviewAssignmentsPage from "../pages/repositories/MyReviewAssignmentsPage";
 
 // Real page components are registered here as they land; anything not listed
 // renders the PlaceholderPage with the title from config/routes.js.
@@ -68,6 +70,8 @@ const PAGE_COMPONENTS = {
   [ROUTES.EVIDENCE_INTAKE_REVIEW]: EvidenceIntakeReviewPage, // S3-14 – Evidence Screen 4 (one item)
   [ROUTES.EVIDENCE_BULK_REVIEW]: EvidenceIntakeReviewPage, // S3-14 – Evidence Screen 4 (bulk)
   [ROUTES.EVIDENCE_BASELINES]: EvidenceBaselinesPage, // S3-15 – Evidence Screen 5
+  [ROUTES.ARTIFACT_ASSIGN_REVIEW]: AssignReviewPage, // S3-45 – Artifact Screen 3
+  [ROUTES.MY_REVIEW_ASSIGNMENTS]: MyReviewAssignmentsPage, // S3-46
 };
 
 const Private = ({ children }) => <ProtectedRoute>{children}</ProtectedRoute>;

@@ -3,6 +3,8 @@
 // artifact or a new version of an existing one (its parent). The original of every earlier
 // version is kept. Author and date are recorded automatically; known provenance is never
 // filled in by hand here.
+// Revise flow (S3-47): a new version also records its origin – controlled revision or manual
+// upload. Its parent is the artifact's current version; it starts In Review again.
 //
 // Props:
 //   isOpen, onClose : modal state
@@ -19,13 +21,15 @@ import Modal from "../common/Modal";
 import Select from "../common/Select";
 import TextInput from "../common/TextInput";
 import { useAppToast } from "../common/Toast";
+import { NEW_VERSION_ORIGINS, VERSION_ORIGIN_LABELS } from "../../config/artifacts";
 import { DELIVERABLES } from "../../config/methodology";
 import { CAPABILITY_OPTIONS } from "../../config/repositories";
 import { listArtifacts, uploadArtifact } from "../../services/artifact.service";
 
 const FORM_ID = "upload-artifact-form";
 const MODE = { NEW: "new", VERSION: "version" };
-const EMPTY_FORM = { parentId: "", name: "", workspace: "", deliverable: "", version: "" };
+const EMPTY_FORM = { parentId: "", name: "", workspace: "", deliverable: "", version: "", origin: "" };
+const ORIGIN_OPTIONS = NEW_VERSION_ORIGINS.map((value) => ({ value, label: VERSION_ORIGIN_LABELS[value] }));
 
 // Form for a new version of `parent` (name, workspace and deliverable come from it).
 const versionFormOf = (parent) => ({
@@ -84,7 +88,9 @@ const UploadArtifactModal = ({ isOpen, onClose, onUploaded, parentId }) => {
   // A new version belongs to the same workspace and deliverable as its parent.
   const pickParent = (id) => {
     const parent = artifacts.find((a) => String(a.id) === id);
-    setForm((prev) => (parent ? { ...versionFormOf(parent), version: prev.version } : { ...prev, parentId: id }));
+    setForm((prev) =>
+      parent ? { ...versionFormOf(parent), version: prev.version, origin: prev.origin } : { ...prev, parentId: id }
+    );
     setErrors((prev) => ({ ...prev, parentId: undefined, name: undefined, workspace: undefined }));
   };
 
@@ -99,6 +105,7 @@ const UploadArtifactModal = ({ isOpen, onClose, onUploaded, parentId }) => {
     if (!files.length) next.files = "Choose a file";
     else if (files.length > 1) next.files = "Choose one file – each artifact version is one file";
     if (mode === MODE.VERSION && !form.parentId) next.parentId = "Select the artifact";
+    if (mode === MODE.VERSION && !form.origin) next.origin = "Select the origin";
     if (!form.name.trim()) next.name = "Enter an artifact name";
     if (!form.workspace) next.workspace = "Select a workspace";
     if (!form.version.trim()) next.version = "Enter a version";
@@ -126,6 +133,7 @@ const UploadArtifactModal = ({ isOpen, onClose, onUploaded, parentId }) => {
         workspace: form.workspace,
         deliverable: form.deliverable || undefined,
         version: form.version.trim(),
+        origin: mode === MODE.VERSION ? form.origin : undefined,
       });
       toast.success(`${saved.displayId} v${saved.version} uploaded`);
       onUploaded?.(saved);
@@ -226,6 +234,17 @@ const UploadArtifactModal = ({ isOpen, onClose, onUploaded, parentId }) => {
               error={errors.version}
               placeholder="e.g. 1.0"
             />
+            {isVersion && (
+              <Select
+                label="Origin"
+                isRequired
+                placeholder="How was this version made?"
+                options={ORIGIN_OPTIONS}
+                value={form.origin}
+                onChange={(value) => setField("origin", value)}
+                error={errors.origin}
+              />
+            )}
           </Stack>
         </SimpleGrid>
 

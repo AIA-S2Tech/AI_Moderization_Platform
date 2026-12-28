@@ -28,6 +28,7 @@ export const ROUTES = {
   // Evidence Details & Package Contents (S3-08); :evidenceId is the display ID, e.g. EV-001.
   EVIDENCE_DETAILS: "/projects/:id/evidence/:evidenceId",
   ARTIFACT_DETAILS: "/projects/:id/artifacts/:artifactId", // S3-41
+  ARTIFACT_ASSIGN_REVIEW: "/projects/:id/artifacts/:artifactId/assign-review", // S3-45
   // Evidence Intake Review (S3-14): one item, or several from "Review selected items"
   // (bulk: ?ids=EV-001,EV-004). Evidence Baselines (S3-15).
   EVIDENCE_INTAKE_REVIEW: "/projects/:id/evidence/:evidenceId/intake-review",
@@ -35,6 +36,8 @@ export const ROUTES = {
   EVIDENCE_BASELINES: "/projects/:id/evidence-baselines",
   ARTIFACT_REPOSITORY: "/repositories/artifacts",
   CERTIFIED_REPOSITORY: "/repositories/certified",
+  // The signed-in reviewer's artifact review assignments (S3-46), from the user menu and Home.
+  MY_REVIEW_ASSIGNMENTS: "/my-review-assignments",
 
   // Top-nav sections not in Sprint 1 scope (placeholder pages only)
   PROJECTS: "/projects",
@@ -113,6 +116,9 @@ export const PRIVATE_PAGES = [
   // Home › Repositories › Evidence Repository › EV-001 (design: Evidence Repository / EV-001).
   { path: ROUTES.EVIDENCE_DETAILS, title: "Evidence Details", breadcrumb: ":evidenceId", parent: ROUTES.EVIDENCE_REPOSITORY },
   { path: ROUTES.ARTIFACT_DETAILS, title: "Artifact Details", breadcrumb: ":artifactId", parent: ROUTES.ARTIFACT_REPOSITORY },
+  // … › AR-002 › Assign review (design: Artifact Repository / AR-002 v1.1 / Assign review).
+  { path: ROUTES.ARTIFACT_ASSIGN_REVIEW, title: "Assign Professional Review", breadcrumb: "Assign review", parent: ROUTES.ARTIFACT_DETAILS },
+  { path: ROUTES.MY_REVIEW_ASSIGNMENTS, title: "My Review Assignments", breadcrumb: "My review assignments", parent: ROUTES.DASHBOARD },
   // … › EV-001 › Intake review (design: Evidence Repository / EV-001 / Intake review).
   { path: ROUTES.EVIDENCE_INTAKE_REVIEW, title: "Evidence Intake Review", breadcrumb: "Intake review", parent: ROUTES.EVIDENCE_DETAILS },
   { path: ROUTES.EVIDENCE_BULK_REVIEW, title: "Evidence Intake Review", breadcrumb: "Intake review", parent: ROUTES.EVIDENCE_REPOSITORY },
@@ -143,6 +149,10 @@ export const PRIVATE_PAGES = [
 /** artifactDetailsPath(1, "AR-002") → "/projects/1/artifacts/AR-002" */
 export const artifactDetailsPath = (projectId, artifactId) =>
   generatePath(ROUTES.ARTIFACT_DETAILS, { id: String(projectId), artifactId: String(artifactId) });
+
+/** artifactAssignReviewPath(1, "AR-002") → "/projects/1/artifacts/AR-002/assign-review" */
+export const artifactAssignReviewPath = (projectId, artifactId) =>
+  generatePath(ROUTES.ARTIFACT_ASSIGN_REVIEW, { id: String(projectId), artifactId: String(artifactId) });
 
 /** evidenceDetailsPath(1, "EV-001") → "/projects/1/evidence/EV-001" */
 export const evidenceDetailsPath = (projectId, evidenceId) =>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { Box, Flex, Grid, HStack, Heading, Stack, Text, useDisclosure } from "@chakra-ui/react";
 import { FiAlertCircle, FiDownload, FiUpload } from "react-icons/fi";
 import Button from "../../components/common/Button";
@@ -21,6 +21,7 @@ import {
   canRecordDisposition,
 } from "../../config/artifacts";
 import { REPOSITORY_KEYS } from "../../config/repositories";
+import { artifactAssignReviewPath } from "../../config/routes";
 import { downloadArtifactFile, getArtifact } from "../../services/artifact.service";
 import { formatDate } from "../../utils/date";
 
@@ -38,11 +39,12 @@ const reviewHistoryText = (artifact, version) => {
 // Artifact Details & History – Screen 2 (S3-41, Artifact p2).
 // One record for the work product: the current working version (status, created by / date,
 // file, Upload new version), traceability, every retained version with its origin, status
-// and review history, and the supporting files linked to it. Assign review starts a review
-// (Screen 3, S3-45); Record outcome is the project lead's disposition (S3-42). An Escalated
+// and review history, and the supporting files linked to it. Assign review opens Screen 3
+// (S3-45); Record outcome is the project lead's disposition (S3-42). An Escalated
 // artifact shows the blocked banner.
 const ArtifactDetailsPage = () => {
   const { id: projectId, artifactId } = useParams();
+  const navigate = useNavigate();
   const toast = useAppToast();
   const upload = useDisclosure();
   const disposition = useDisclosure();
@@ -112,7 +114,7 @@ const ArtifactDetailsPage = () => {
               Record outcome
             </Button>
           )}
-          <Button onClick={() => toast.info("Assign review opens the review assignment screen, which is not available yet.")}>
+          <Button onClick={() => navigate(artifactAssignReviewPath(projectId, artifact.displayId))}>
             Assign review
           </Button>
         </HStack>
