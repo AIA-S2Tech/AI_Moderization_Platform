@@ -143,7 +143,7 @@ const ArtifactDetailsPage = () => {
               variant="outline"
               size="sm"
               leftIcon={<FiDownload />}
-              onClick={() => downloadArtifactFile(artifact).catch((err) => toast.error(err.message))}
+              onClick={() => downloadArtifactFile(artifact, projectId).catch((err) => toast.error(err.message))}
             >
               Open / download
             </Button>
@@ -194,7 +194,7 @@ const ArtifactDetailsPage = () => {
         isOpen={disposition.isOpen}
         onClose={disposition.onClose}
         artifact={artifact}
-        onRecorded={setArtifact}
+        onRecorded={() => setReloadCount((n) => n + 1)}
       />
     </Stack>
   );
