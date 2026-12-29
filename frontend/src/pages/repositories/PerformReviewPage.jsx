@@ -4,8 +4,9 @@
 // supporting materials (parent version, supporting outputs, exact evidence and execution
 // inputs, the lead's review documents) and the instructions.
 // Right: review comments / findings, supporting attachments and the recommendation, with
-// Save draft and Submit review. A recommendation is needed to submit. A submitted review
-// opens read-only. The reviewer never changes the artifact or the evidence.
+// Save draft and Submit review. A recommendation is needed to submit (and, from the API,
+// comments for Revision required or Escalate). A submitted review opens read-only, and so does
+// a review the signed-in user cannot edit. The reviewer never changes the artifact or the evidence.
 
 import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -19,13 +20,7 @@ import RecommendationSelect from "../../components/common/RecommendationSelect";
 import StatusBadge from "../../components/common/StatusBadge";
 import { useAppToast } from "../../components/common/Toast";
 import { PERFORM_REVIEW_TEXT, RECOMMENDATION_LABELS, REVIEW_ASSIGNMENT_STATUS } from "../../config/artifacts";
-import {
-  downloadArtifactFile,
-  getArtifact,
-  getMyReview,
-  saveReviewDraft,
-  submitReview,
-} from "../../services/artifact.service";
+import { downloadReviewVersion, getMyReview, saveReviewDraft, submitReview } from "../../services/artifact.service";
 import { formatDate } from "../../utils/date";
 
 const EMPTY_FORM = { comments: "", recommendation: "" };
@@ -101,6 +96,7 @@ const PerformReviewPage = () => {
   }
 
   const isSubmitted = review.statusCode === REVIEW_ASSIGNMENT_STATUS.SUBMITTED;
+  const isReadOnly = isSubmitted || !review.canEdit;
   const { materials } = review;
   const savedAttachments = review.review?.attachments || [];
 
@@ -109,10 +105,7 @@ const PerformReviewPage = () => {
     setErrors((prev) => ({ ...prev, [name]: undefined }));
   };
 
-  const openArtifact = () =>
-    getArtifact(review.displayId)
-      .then((artifact) => downloadArtifactFile(artifact))
-      .catch((err) => toast.error(err.message));
+  const openArtifact = () => downloadReviewVersion(review).catch((err) => toast.error(err.message));
 
   const save = async (asDraft) => {
     if (!asDraft && !form.recommendation) {
@@ -124,8 +117,7 @@ const PerformReviewPage = () => {
     try {
       const saveFn = asDraft ? saveReviewDraft : submitReview;
       const updated = await saveFn({
-        artifactId: review.displayId,
-        version: review.version,
+        assignmentId: review.assignmentId,
         comments: form.comments,
         recommendation: form.recommendation,
         attachments,
@@ -167,14 +159,16 @@ const PerformReviewPage = () => {
           <Stack spacing={4}>
             <Box>
               <MaterialLine label="Assigned version">{`${review.displayId} v${review.version}`}</MaterialLine>
-              {review.isCurrentVersion ? (
-                <Button variant="outline" size="sm" leftIcon={<FiDownload />} mt={2} onClick={openArtifact}>
-                  Open / download artifact
-                </Button>
-              ) : (
+              {!review.isCurrentVersion && (
                 <Text fontSize="sm" color="text.secondary" mt={1}>
                   {PERFORM_REVIEW_TEXT.olderVersionNote}
                 </Text>
+              )}
+              {/* Always the assigned (locked) version's own file. */}
+              {review.downloadPath && (
+                <Button variant="outline" size="sm" leftIcon={<FiDownload />} mt={2} onClick={openArtifact}>
+                  Open / download artifact
+                </Button>
               )}
             </Box>
 
@@ -188,6 +182,7 @@ const PerformReviewPage = () => {
                   {materials.supportingFiles.map((f) => `${f.displayId} ${f.name}`).join(", ")}
                 </MaterialLine>
                 <MaterialLine label="Execution inputs">{materials.execution}</MaterialLine>
+                <MaterialLine label="Prompt">{materials.prompt}</MaterialLine>
                 <MaterialLine label="Evidence">{materials.evidence}</MaterialLine>
                 <MaterialLine label="Review documents">
                   {materials.documents.map((d) => d.name).join(", ")}
@@ -195,6 +190,7 @@ const PerformReviewPage = () => {
                 {!materials.parent &&
                   !materials.supportingFiles.length &&
                   !materials.execution &&
+                  !materials.prompt &&
                   !materials.evidence &&
                   !materials.documents.length && (
                     <Text fontSize="sm" color="text.secondary">
@@ -208,11 +204,13 @@ const PerformReviewPage = () => {
           </Stack>
         </Box>
 
-        {isSubmitted ? (
+        {isReadOnly ? (
           <Stack spacing={4}>
-            <Text fontSize="sm" color="text.secondary" role="status">
-              {PERFORM_REVIEW_TEXT.submittedNote} Submitted: {formatDate(review.review?.submittedAt)}
-            </Text>
+            {isSubmitted && (
+              <Text fontSize="sm" color="text.secondary" role="status">
+                {PERFORM_REVIEW_TEXT.submittedNote} Submitted: {formatDate(review.review?.submittedAt)}
+              </Text>
+            )}
             <Box>
               <FieldLabel>Review comments / findings</FieldLabel>
               <Text fontSize="sm" color="text.primary" whiteSpace="pre-wrap" overflowWrap="anywhere">
@@ -227,7 +225,13 @@ const PerformReviewPage = () => {
             </Box>
             <Box>
               <FieldLabel>Recommendation</FieldLabel>
-              <StatusBadge status={RECOMMENDATION_LABELS[review.review?.recommendation]} />
+              {review.review?.recommendation ? (
+                <StatusBadge status={RECOMMENDATION_LABELS[review.review.recommendation]} />
+              ) : (
+                <Text fontSize="sm" color="text.primary">
+                  —
+                </Text>
+              )}
             </Box>
           </Stack>
         ) : (

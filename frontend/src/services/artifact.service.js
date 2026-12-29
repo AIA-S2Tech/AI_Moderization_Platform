@@ -1,14 +1,15 @@
 // Artifact service (S3-29) – Artifact Repository v1.0 screens.
 //
-// Library, details, upload, new version and download use Suma's artifact APIs (S3-51):
-//   list / details        GET  /projects/:id/artifacts, …/artifacts/:artifactId
+// The only way the Artifact screens get their data – Suma's artifact APIs:
+//   list / details        GET  /projects/:id/artifacts, …/artifacts/:artifactId            (S3-51)
 //   upload / new version  POST /projects/:id/artifacts, …/artifacts/:artifactId/versions (multipart)
-//   download              GET  /projects/:id/artifacts/:artifactId/download
-// (backend/app/repositories/artifact_routes.py, artifact_details.py, artifact_upload_routes.py)
-//
-// Assign review, My review assignments, the review screen and the lead's outcome still use
-// the mock data (mocks/artifacts.js) until "API integration part 2" (S3-58). Those functions
-// find the artifact by its display ID (AR-002), which is the same in the API and the mock.
+//   download              GET  /projects/:id/artifacts/:artifactId/download[?versionId=]
+//   reviewers / assign    GET  …/artifact-reviewers, POST …/artifacts/:artifactId/assignments (S3-58)
+//   my assignments        GET  …/my-review-assignments
+//   review screen         GET  …/review-assignments/:assignmentId
+//   draft / submit        PUT  …/review-assignments/:assignmentId/review, POST …/review/submit
+//   lead outcome          POST …/artifacts/:artifactId/dispositions
+// (backend/app/repositories/artifact_*.py)
 //
 // Every function is async. When it refuses, it throws an Error whose `message` is ready to show.
 //
@@ -18,21 +19,12 @@
 //   provenanceLabel is "Incomplete provenance" for an imported file of unknown origin, else "".
 //   supportsId is set for a supporting file: the id of the artifact it supports.
 
-import { SIGNED_IN_REVIEWER, artifactReviewersMock, artifactsMock } from "../mocks/artifacts";
 import {
-  ARTIFACT_STATUS,
   ARTIFACT_STATUS_LABELS,
-  DISPOSITION_OUTCOME,
-  DISPOSITION_STATUS,
   INCOMPLETE_PROVENANCE_LABEL,
   PROVENANCE_STATUS,
-  RECOMMENDATION_LABELS,
-  REVIEW_ASSIGNMENT_LIMITS,
-  REVIEW_ASSIGNMENT_STATUS,
   REVIEW_ASSIGNMENT_STATUS_LABELS,
-  getAssignBlockReason,
 } from "../config/artifacts";
-import { getDeliverable } from "../config/methodology";
 import { getCapabilityLabel } from "../config/repositories";
 import { toCapabilityCode, toWorkspaceKey } from "../utils/apiFormat";
 import { ApiError, apiRequest, apiUrl, authHeaders, toApiError } from "./apiClient";
@@ -65,19 +57,19 @@ const withPlainMessage = (err) => {
   return err;
 };
 
-const call = async (path) => {
+const call = async (path, options) => {
   try {
-    return await apiRequest(path);
+    return await apiRequest(path, options);
   } catch (err) {
     throw withPlainMessage(err);
   }
 };
 
 // multipart/form-data (file upload); apiRequest sends JSON only.
-const sendForm = async (path, form) => {
+const sendForm = async (path, form, method = "POST") => {
   let response;
   try {
-    response = await fetch(apiUrl(path), { method: "POST", headers: authHeaders(), body: form });
+    response = await fetch(apiUrl(path), { method, headers: authHeaders(), body: form });
   } catch {
     throw new ApiError("Could not reach the server. Please try again.", 0);
   }
@@ -136,6 +128,7 @@ const toDetails = (row) => {
   const current = versions.find((v) => v.isCurrent) || {};
   return {
     ...toRow(row),
+    versionId: current.id || null, // the current version – sent with an assignment or outcome
     // The current version's author and date (Artifact p2: "Created by … | Created …").
     createdByName: current.createdByName || row.createdByName || null,
     createdAt: current.createdAt || row.createdAt || null,
@@ -278,277 +271,163 @@ const saveFile = (blob, fileName) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-/**
- * Open / download the file of the current version.
- * @param {object} artifact – from getArtifact
- * @param {number|string} [projectId] – defaults to the current project
- */
-export const downloadArtifactFile = async (artifact, projectId = PROJECT_ID) => {
+// Download an API path and save it under fileName.
+const download = async (path, fileName) => {
   let response;
   try {
-    response = await fetch(apiUrl(projectUrl(projectId, `/artifacts/${artifact.id}/download`)), {
-      headers: authHeaders(),
-    });
+    response = await fetch(apiUrl(path), { headers: authHeaders() });
   } catch {
     throw new ApiError("Could not reach the server. Please try again.", 0);
   }
   if (!response.ok) {
     throw withPlainMessage(toApiError(response.status, await response.json().catch(() => null)));
   }
-  saveFile(await response.blob(), artifact.fileName || `${artifact.displayId}_v${artifact.version}`);
+  saveFile(await response.blob(), fileName);
 };
 
-// ── Mock data – review assignment, review and lead outcome (until S3-58) ──
+/**
+ * Open / download the file of the current version.
+ * @param {object} artifact – from getArtifact
+ * @param {number|string} [projectId] – defaults to the current project
+ */
+export const downloadArtifactFile = async (artifact, projectId = PROJECT_ID) =>
+  download(
+    projectUrl(projectId, `/artifacts/${artifact.id}/download`),
+    artifact.fileName || `${artifact.displayId}_v${artifact.version}`
+  );
 
-// Small delay so loading states are visible and behave like a real request.
-const MOCK_DELAY_MS = 300;
-
-const respond = (value) => new Promise((resolve) => setTimeout(() => resolve(value), MOCK_DELAY_MS));
-const fail = (message) =>
-  new Promise((_, reject) => setTimeout(() => reject(new Error(message)), MOCK_DELAY_MS));
-
-// In-memory copy, so changes last until the page is reloaded.
-const clone = (value) => JSON.parse(JSON.stringify(value));
-const items = clone(artifactsMock);
-const nowIso = () => new Date().toISOString();
-
-// The signed-in user (the server knows it from the access token).
-const getStoredUser = () => {
-  try {
-    return JSON.parse(localStorage.getItem("user"))?.user || null;
-  } catch {
-    return null;
-  }
-};
-const signedInId = () => String(getStoredUser()?.id ?? SIGNED_IN_REVIEWER);
-const signedInName = () => {
-  const user = getStoredUser();
-  return `${user?.profile?.first_name || ""} ${user?.profile?.last_name || ""}`.trim() || user?.email || "You";
-};
-// Reviewer ids as strings; the mock's "signed-in" placeholder becomes the real user id.
-const reviewerKey = (id) => (id === SIGNED_IN_REVIEWER ? signedInId() : String(id));
-
-// By display ID ("AR-002") – the same in the API and the mock.
-const findItem = (displayId, projectId) =>
-  items.find((a) => a.projectId === Number(projectId) && a.displayId === String(displayId).toUpperCase());
-
-const mockRow = (artifact) => ({
-  id: artifact.id,
-  displayId: artifact.displayId,
-  name: artifact.name,
-  version: artifact.version,
-  status: ARTIFACT_STATUS_LABELS[artifact.status] || artifact.status,
-  statusCode: artifact.status,
-});
-
-// The mock artifact in the shape of getArtifact (the parts the review functions use).
-const mockDetails = (artifact) => ({
-  ...mockRow(artifact),
-  workspace: getCapabilityLabel(artifact.workspace),
-  deliverable: getDeliverable(artifact.deliverable)?.name || "",
-  supportsId: artifact.supportsId,
-  traceability: clone(artifact.traceability || {}),
-  reviews: clone(artifact.reviews),
-  dispositions: clone(artifact.dispositions),
-  supportingFiles: items.filter((a) => a.supportsId === artifact.id && a.projectId === artifact.projectId).map(mockRow),
-});
+// ── Lead outcome (S3-42, S3-58) ───────────────────────────────────────────
 
 /**
  * The project lead records the overall outcome for the current version: Accept, Revision
- * required or Escalate. Reviewer recommendations never decide it. A summary is required
- * unless Accept. Escalate blocks acceptance and certification until resolved.
- * Mock until S3-58: the outcome is kept in the mock data only.
- * @param {{ artifactId: string, outcome: "ACCEPTED"|"REVISION_REQUIRED"|"ESCALATED",
- *           summary?: string, followUp?: string }} disposition – artifactId: display ID
+ * required or Escalate. Reviewer recommendations never decide it. The API asks for a summary
+ * unless Accept – and always while the artifact is Escalated (how it was resolved) – and for
+ * at least one submitted review of the version.
+ * @param {{ artifactId: number, versionId?: number, outcome: "ACCEPTED"|"REVISION_REQUIRED"|"ESCALATED",
+ *           summary?: string, followUp?: string }} disposition – artifactId: record id;
+ *           versionId: the version shown (refused if a newer one was uploaded meanwhile)
  * @param {number|string} [projectId] – defaults to the current project
- * @returns {Promise<object>} the updated mock artifact
+ * @returns {Promise<object>} the updated artifact (as getArtifact)
  */
-export const recordDisposition = async ({ artifactId, outcome, summary = "", followUp = "" } = {}, projectId = PROJECT_ID) => {
-  const artifact = findItem(artifactId, projectId);
-  if (!artifact) return fail("This artifact was not found in the project.");
-  if (!DISPOSITION_STATUS[outcome]) return fail("Choose an outcome.");
-  if (outcome !== DISPOSITION_OUTCOME.ACCEPT && !summary.trim()) {
-    return fail("Enter a summary of how the review findings were resolved.");
-  }
-  if (artifact.status !== ARTIFACT_STATUS.IN_REVIEW) {
-    return fail(`Only an artifact In Review can get a review outcome; ${artifact.displayId} is ${ARTIFACT_STATUS_LABELS[artifact.status]}.`);
-  }
-  const status = DISPOSITION_STATUS[outcome];
-  artifact.status = status;
-  const current = artifact.versions.find((v) => v.isCurrent);
-  if (current) current.status = status;
-  artifact.dispositions.unshift({
-    id: Date.now(),
-    version: artifact.version,
-    outcome,
-    summary: summary.trim() || null,
-    followUp: followUp.trim() || null,
-    decidedByName: "You",
-    decidedAt: nowIso(),
+export const recordDisposition = async (
+  { artifactId, versionId, outcome, summary = "", followUp = "" } = {},
+  projectId = PROJECT_ID
+) => {
+  const body = await call(projectUrl(projectId, `/artifacts/${encodeURIComponent(artifactId)}/dispositions`), {
+    method: "POST",
+    body: { outcome, summary: summary.trim(), followUp: followUp.trim(), versionId },
   });
-  return respond(mockDetails(artifact));
+  return toDetails(body.artifact);
 };
 
-// ── Review assignments (S3-45, S3-46) – mock until S3-58 ──
+// ── Review assignments (S3-45, S3-46, S3-58) ──────────────────────────────
 
 /**
  * Project members who may be assigned a review – for ReviewerMultiSelect.
  * @param {number|string} [projectId] – defaults to the current project
  * @returns {Promise<{ id: string, name: string }[]>} by name
  */
-export const listArtifactReviewers = async (projectId = PROJECT_ID) => {
-  if (Number(projectId) !== PROJECT_ID) return respond([]);
-  // The mock lets the signed-in user be a reviewer too, so an assignment can be seen in
-  // My review assignments. The API returns the project's real reviewers.
-  const reviewers = [...artifactReviewersMock, { id: signedInId(), name: signedInName() }];
-  return respond(
-    reviewers.map((r) => ({ id: String(r.id), name: r.name })).sort((a, b) => a.name.localeCompare(b.name))
-  );
-};
+export const listArtifactReviewers = async (projectId = PROJECT_ID) =>
+  (await call(projectUrl(projectId, "/artifact-reviewers"))).data.map((r) => ({ id: String(r.id), name: r.name }));
 
 /**
  * Assign a review of the artifact's current version (Screen 3). Each reviewer gets an
  * assignment of their own and submits independently. The artifact goes to In Review.
- * Same rules as the API: see getAssignBlockReason; a reviewer already assigned to this
- * version (not cancelled) is refused; at most 20 reviewers and 10 documents.
- * @param {{ artifactId: string, version: string, reviewerIds: string[], instructions?: string,
- *           dueDate?: string, documents?: File[] }} assignment – version: the version shown
- *           (refused if a newer one was uploaded meanwhile); dueDate "YYYY-MM-DD"
+ * The API refuses a reviewer already assigned to this version, a version that is no longer
+ * the current one, and artifacts that cannot be reviewed (see getAssignBlockReason).
+ * @param {{ artifactId: number, versionId: number, reviewerIds: string[], instructions?: string,
+ *           dueDate?: string, documents?: File[] }} assignment – artifactId: record id;
+ *           dueDate "YYYY-MM-DD"
  * @param {number|string} [projectId] – defaults to the current project
- * @returns {Promise<object>} the updated mock artifact
+ * @returns {Promise<object>} the updated artifact (as getArtifact)
  */
 export const assignReview = async (
-  { artifactId, version, reviewerIds = [], instructions = "", dueDate = "", documents = [] } = {},
+  { artifactId, versionId, reviewerIds = [], instructions = "", dueDate = "", documents = [] } = {},
   projectId = PROJECT_ID
 ) => {
-  const artifact = findItem(artifactId, projectId);
-  if (!artifact) return fail("This artifact was not found in the project.");
-  const blocked = getAssignBlockReason({ supportsId: artifact.supportsId, statusCode: artifact.status });
-  if (blocked) return fail(blocked);
-  if (version && version !== artifact.version) {
-    return fail(`A newer version (${artifact.version}) has been uploaded. Reviews are assigned for the current version.`);
-  }
-  const ids = [...new Set(reviewerIds.map(String))];
-  if (!ids.length) return fail("Select at least one reviewer.");
-  if (ids.length > REVIEW_ASSIGNMENT_LIMITS.reviewers) {
-    return fail(`Select at most ${REVIEW_ASSIGNMENT_LIMITS.reviewers} reviewers.`);
-  }
-  if (instructions.length > REVIEW_ASSIGNMENT_LIMITS.instructions) {
-    return fail(`Review instructions must be ${REVIEW_ASSIGNMENT_LIMITS.instructions} characters or fewer.`);
-  }
-  if (documents.length > REVIEW_ASSIGNMENT_LIMITS.documents) {
-    return fail(`Attach at most ${REVIEW_ASSIGNMENT_LIMITS.documents} documents.`);
-  }
-  const reviewers = await listArtifactReviewers(projectId);
-  const unknown = ids.filter((id) => !reviewers.some((r) => r.id === id));
-  if (unknown.length) return fail("Only authorized project reviewers can be assigned.");
-  const taken = artifact.assignments.filter(
-    (a) =>
-      a.version === artifact.version &&
-      a.status !== REVIEW_ASSIGNMENT_STATUS.CANCELLED &&
-      ids.includes(reviewerKey(a.reviewerId))
-  );
-  if (taken.length) {
-    const names = taken.map((a) => reviewers.find((r) => r.id === reviewerKey(a.reviewerId))?.name);
-    return fail(`Already assigned to review this version: ${names.join(", ")}.`);
-  }
-
-  let nextId = Math.max(0, ...items.flatMap((a) => a.assignments.map((x) => x.id))) + 1;
-  ids.forEach((id) => {
-    artifact.assignments.push({
-      id: nextId++,
-      version: artifact.version,
-      reviewerId: id,
-      reviewerName: reviewers.find((r) => r.id === id).name,
-      instructions: instructions.trim() || null,
-      dueDate: dueDate || null,
-      assignedAt: nowIso(),
-      status: REVIEW_ASSIGNMENT_STATUS.ASSIGNED,
-      documents: documents.map((f) => ({ name: f.name })), // stored once, shared by every reviewer
-    });
-  });
-  artifact.status = ARTIFACT_STATUS.IN_REVIEW;
-  const current = artifact.versions.find((v) => v.isCurrent);
-  if (current) current.status = ARTIFACT_STATUS.IN_REVIEW;
-  return respond(mockDetails(artifact));
+  const form = new FormData();
+  reviewerIds.forEach((id) => form.append("reviewerIds", id));
+  if (versionId) form.append("versionId", versionId);
+  if (instructions.trim()) form.append("instructions", instructions.trim());
+  if (dueDate) form.append("dueDate", dueDate);
+  documents.forEach((file) => form.append("documents", file));
+  const body = await sendForm(projectUrl(projectId, `/artifacts/${encodeURIComponent(artifactId)}/assignments`), form);
+  return toDetails(body.artifact);
 };
+
+const toAssignmentRow = (a) => ({
+  id: a.id,
+  artifactId: a.artifactId,
+  displayId: a.artifact?.displayId,
+  artifactName: a.artifact?.name,
+  version: plainVersion(a.version),
+  dueDate: a.dueDate,
+  status: REVIEW_ASSIGNMENT_STATUS_LABELS[a.status] || a.statusLabel,
+  statusCode: a.status,
+  // false when a newer version was uploaded since: this review is of an older one
+  isCurrentVersion: a.isCurrentVersion !== false,
+});
 
 /**
  * The signed-in reviewer's review assignments (cancelled ones left out): open ones first,
- * earliest due date first (no due date last), then submitted, newest first – as the API.
+ * earliest due date first, then submitted, newest first (the API's order).
  * @param {number|string} [projectId] – defaults to the current project
  * @returns {Promise<object[]>} rows: { id, artifactId, displayId, artifactName, version,
  *          dueDate, status (label), statusCode, isCurrentVersion }
  */
-export const listMyReviewAssignments = async (projectId = PROJECT_ID) => {
-  const me = signedInId();
-  const isOpen = (a) => [REVIEW_ASSIGNMENT_STATUS.ASSIGNED, REVIEW_ASSIGNMENT_STATUS.IN_PROGRESS].includes(a.status);
-  const rows = items
-    .filter((artifact) => artifact.projectId === Number(projectId))
-    .flatMap((artifact) =>
-      artifact.assignments
-        .filter((a) => reviewerKey(a.reviewerId) === me && a.status !== REVIEW_ASSIGNMENT_STATUS.CANCELLED)
-        .map((a) => ({
-          id: a.id,
-          artifactId: artifact.id,
-          displayId: artifact.displayId,
-          artifactName: artifact.name,
-          version: a.version,
-          dueDate: a.dueDate,
-          assignedAt: a.assignedAt,
-          status: REVIEW_ASSIGNMENT_STATUS_LABELS[a.status],
-          statusCode: a.status,
-          // false when a newer version was uploaded since: this review is of an older one
-          isCurrentVersion: a.version === artifact.version,
-          isOpen: isOpen(a),
-        }))
-    );
-  const order = (a, b) => {
-    if (a.isOpen !== b.isOpen) return a.isOpen ? -1 : 1;
-    if (!a.isOpen) return b.assignedAt.localeCompare(a.assignedAt);
-    if ((a.dueDate || "9999") !== (b.dueDate || "9999")) return (a.dueDate || "9999").localeCompare(b.dueDate || "9999");
-    return a.assignedAt.localeCompare(b.assignedAt);
-  };
-  return respond(rows.sort(order).map(({ isOpen: _open, assignedAt: _at, ...row }) => row));
-};
+export const listMyReviewAssignments = async (projectId = PROJECT_ID) =>
+  (await call(projectUrl(projectId, "/my-review-assignments"))).data.map(toAssignmentRow);
 
-// ── Perform & record a review (S3-50) – mock until S3-58 ──
+// ── Perform & record a review (S3-50, S3-58) ──────────────────────────────
 
-// The signed-in reviewer's assignment for one version of an artifact (cancelled ones left out).
-const findMyAssignment = (artifact, version) =>
-  artifact.assignments.find(
-    (a) =>
-      a.version === version &&
-      reviewerKey(a.reviewerId) === signedInId() &&
-      a.status !== REVIEW_ASSIGNMENT_STATUS.CANCELLED
-  );
+// "/api/projects/1/…" (links in the API's answers) → "/projects/1/…" for apiUrl.
+const apiPath = (url) => String(url).replace(/^\/api(?=\/)/, "");
 
-const toMyReview = (artifact, assignment) => {
-  const isCurrentVersion = assignment.version === artifact.version;
-  const traceability = isCurrentVersion ? artifact.traceability || {} : {};
+// The API's review screen → what the page shows.
+const toMyReview = ({ assignment, materials, review, canEdit }) => {
+  const exec = materials.executionInputs || {};
+  const trace = toTraceability({
+    run: exec.run,
+    prompt: exec.prompt,
+    evidenceBaseline: exec.evidenceBaseline,
+    evidence: materials.evidence?.items,
+    parent: materials.parentVersion,
+  });
   return {
+    ...toAssignmentRow(assignment),
     assignmentId: assignment.id,
-    displayId: artifact.displayId,
-    artifactName: artifact.name,
-    version: assignment.version,
-    isCurrentVersion,
-    fileName: isCurrentVersion ? artifact.fileName : null,
-    status: REVIEW_ASSIGNMENT_STATUS_LABELS[assignment.status],
-    statusCode: assignment.status,
     instructions: assignment.instructions,
-    dueDate: assignment.dueDate,
-    // Linked for the reviewer, read-only: what the review is about.
+    canEdit: Boolean(canEdit),
+    // The locked version: its own file, even after a newer version was uploaded.
+    fileName: materials.version?.file?.name || null,
+    downloadPath: materials.version?.downloadUrl ? apiPath(materials.version.downloadUrl) : null,
+    // Linked automatically, read-only.
     materials: {
-      parent: traceability.parent || null,
-      supportingFiles: items.filter((a) => a.supportsId === artifact.id && a.projectId === artifact.projectId).map(mockRow),
-      execution: traceability.execution || null,
-      evidence: traceability.evidence || null,
-      documents: clone(assignment.documents || []), // attached by the lead when assigning
+      parent: trace.parent,
+      supportingFiles: (materials.supportingOutputs || []).map((f) => ({
+        id: f.id,
+        displayId: f.displayId,
+        name: f.name,
+        version: plainVersion(f.version),
+      })),
+      execution: trace.execution,
+      prompt: trace.prompt,
+      evidence: trace.evidence,
+      documents: (assignment.documents || []).map((d) => ({ id: d.id, name: d.file?.name })), // from the lead
     },
-    // The saved draft or the submitted review; null before anything is saved.
-    review: assignment.review ? clone(assignment.review) : null,
+    // The reviewer's draft or submitted review; null before anything is saved.
+    review: review && {
+      comments: review.comments || "",
+      recommendation: review.recommendation || "",
+      attachments: (review.files || []).map((f) => ({ id: f.id, name: f.file?.name })),
+      savedAt: review.savedAt,
+      submittedAt: review.submittedAt,
+    },
   };
 };
+
+const getReviewScreen = async (assignmentId, projectId) =>
+  toMyReview(await call(projectUrl(projectId, `/review-assignments/${encodeURIComponent(assignmentId)}`)));
 
 /**
  * The signed-in reviewer's review of one artifact version – Screen 4: the assignment, the
@@ -557,72 +436,53 @@ const toMyReview = (artifact, assignment) => {
  * @param {string} version – e.g. "1.1"
  * @param {number|string} [projectId] – defaults to the current project
  * @returns {Promise<object>} { assignmentId, displayId, artifactName, version, isCurrentVersion,
- *          fileName, status, statusCode, instructions, dueDate, materials, review }
+ *          status, statusCode, instructions, dueDate, canEdit, fileName, downloadPath,
+ *          materials, review }
  */
 export const getMyReview = async (artifactId, version, projectId = PROJECT_ID) => {
-  const artifact = findItem(artifactId, projectId);
-  const assignment = artifact && findMyAssignment(artifact, String(version));
-  if (!assignment) return fail(`No review of ${String(artifactId).toUpperCase()} v${version} is assigned to you.`);
-  return respond(toMyReview(artifact, assignment));
+  const wanted = String(artifactId).toUpperCase();
+  const match = (await listMyReviewAssignments(projectId)).find(
+    (row) => row.displayId === wanted && row.version === plainVersion(version)
+  );
+  if (!match) throw new ApiError(`No review of ${wanted} v${plainVersion(version)} is assigned to you.`, 404);
+  return getReviewScreen(match.id, projectId);
 };
 
-// Saves the reviewer's work on the assignment; attachments are kept by file name.
-const saveReview = (artifactId, version, projectId, { comments = "", recommendation = "", attachments = [] }) => {
-  const artifact = findItem(artifactId, projectId);
-  const assignment = artifact && findMyAssignment(artifact, String(version));
-  if (!assignment) return { error: "This review is not assigned to you." };
-  if (assignment.status === REVIEW_ASSIGNMENT_STATUS.SUBMITTED) return { error: "This review has already been submitted." };
-  if (recommendation && !RECOMMENDATION_LABELS[recommendation]) return { error: "Choose a recommendation." };
-  const kept = assignment.review?.attachments || [];
-  const added = attachments.map((f) => ({ name: f.name })).filter((f) => !kept.some((k) => k.name === f.name));
-  assignment.review = {
-    comments: comments.trim(),
-    recommendation: recommendation || null,
-    attachments: [...kept, ...added],
-    savedAt: nowIso(),
-    submittedAt: null,
-  };
-  return { artifact, assignment };
+/** Open / download the locked version of a review (from getMyReview). */
+export const downloadReviewVersion = async (review) =>
+  download(review.downloadPath, review.fileName || `${review.displayId}_v${review.version}`);
+
+const reviewForm = ({ comments = "", recommendation = "", attachments = [] }) => {
+  const form = new FormData();
+  form.append("comments", comments);
+  form.append("recommendation", recommendation || "");
+  attachments.forEach((file) => form.append("attachments", file));
+  return form;
 };
 
 /**
  * Save the review as a draft (In Progress). Nothing is required; the reviewer can come back.
- * @param {{ artifactId: string, version: string, comments?: string, recommendation?: string,
- *           attachments?: File[] }} review – artifactId: display ID; recommendation: code
+ * New attachments are added to the ones already saved.
+ * @param {{ assignmentId: number, comments?: string, recommendation?: string,
+ *           attachments?: File[] }} review – recommendation: code
  * @param {number|string} [projectId] – defaults to the current project
  * @returns {Promise<object>} the review, as getMyReview
  */
-export const saveReviewDraft = async ({ artifactId, version, ...review } = {}, projectId = PROJECT_ID) => {
-  const saved = saveReview(artifactId, version, projectId, review);
-  if (saved.error) return fail(saved.error);
-  saved.assignment.status = REVIEW_ASSIGNMENT_STATUS.IN_PROGRESS;
-  return respond(toMyReview(saved.artifact, saved.assignment));
+export const saveReviewDraft = async ({ assignmentId, ...review } = {}, projectId = PROJECT_ID) => {
+  await sendForm(projectUrl(projectId, `/review-assignments/${encodeURIComponent(assignmentId)}/review`), reviewForm(review), "PUT");
+  return getReviewScreen(assignmentId, projectId);
 };
 
 /**
  * Submit the review: records reviewer, time, version, comments, attachments and the
- * recommendation. A recommendation is required. After this the review is read-only; the
- * project lead records the overall outcome. The reviewer never changes the artifact itself.
+ * recommendation. The API asks for a recommendation, and for comments with Revision required
+ * or Escalate. After this the review is read-only; the project lead records the overall
+ * outcome. Nothing here changes the artifact or the evidence.
  * @param {object} review – as saveReviewDraft
  * @param {number|string} [projectId] – defaults to the current project
  * @returns {Promise<object>} the review, as getMyReview
  */
-export const submitReview = async ({ artifactId, version, ...review } = {}, projectId = PROJECT_ID) => {
-  if (!review.recommendation) return fail("Choose a recommendation.");
-  const saved = saveReview(artifactId, version, projectId, review);
-  if (saved.error) return fail(saved.error);
-  const { artifact, assignment } = saved;
-  assignment.status = REVIEW_ASSIGNMENT_STATUS.SUBMITTED;
-  assignment.review.submittedAt = nowIso();
-  // Shown to the lead in Record outcome when it is a review of the current version.
-  if (assignment.version === artifact.version) {
-    artifact.reviews.push({
-      id: Date.now(),
-      reviewerName: signedInName(),
-      recommendation: assignment.review.recommendation,
-      comments: assignment.review.comments,
-      submittedAt: assignment.review.submittedAt,
-    });
-  }
-  return respond(toMyReview(artifact, assignment));
+export const submitReview = async ({ assignmentId, ...review } = {}, projectId = PROJECT_ID) => {
+  await sendForm(projectUrl(projectId, `/review-assignments/${encodeURIComponent(assignmentId)}/review/submit`), reviewForm(review));
+  return getReviewScreen(assignmentId, projectId);
 };

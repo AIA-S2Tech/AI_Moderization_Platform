@@ -126,8 +126,8 @@ const AssignReviewPage = () => {
     try {
       await assignReview(
         {
-          artifactId: artifact.displayId,
-          version: artifact.version,
+          artifactId: artifact.id,
+          versionId: artifact.versionId,
           reviewerIds: form.reviewerIds,
           instructions: form.instructions,
           dueDate: form.dueDate,

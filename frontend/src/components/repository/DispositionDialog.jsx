@@ -20,6 +20,7 @@ import Select from "../common/Select";
 import StatusBadge from "../common/StatusBadge";
 import { useAppToast } from "../common/Toast";
 import {
+  ARTIFACT_STATUS,
   ARTIFACT_DETAILS_TEXT,
   DISPOSITION_OUTCOME,
   DISPOSITION_OUTCOME_LABELS,
@@ -62,7 +63,9 @@ const DispositionDialog = ({ isOpen, onClose, artifact, onRecorded }) => {
 
   if (!artifact) return null;
   const reviews = artifact.reviews || [];
-  const summaryRequired = form.outcome !== "" && form.outcome !== DISPOSITION_OUTCOME.ACCEPT;
+  // An escalation is resolved only with a summary of how – Accept too (same rule as the API).
+  const isEscalated = artifact.statusCode === ARTIFACT_STATUS.ESCALATED;
+  const summaryRequired = form.outcome !== "" && (isEscalated || form.outcome !== DISPOSITION_OUTCOME.ACCEPT);
 
   const setField = (name, value) => {
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -73,7 +76,9 @@ const DispositionDialog = ({ isOpen, onClose, artifact, onRecorded }) => {
     e.preventDefault();
     const next = {};
     if (!form.outcome) next.outcome = "Select an outcome";
-    if (summaryRequired && !form.summary.trim()) next.summary = "Enter a summary – required unless Accept";
+    if (summaryRequired && !form.summary.trim()) {
+      next.summary = isEscalated ? "Enter how the escalation was resolved" : "Enter a summary – required unless Accept";
+    }
     if (Object.keys(next).length) {
       setErrors(next);
       return;
@@ -82,7 +87,8 @@ const DispositionDialog = ({ isOpen, onClose, artifact, onRecorded }) => {
     setSaveError("");
     try {
       const updated = await recordDisposition({
-        artifactId: artifact.displayId,
+        artifactId: artifact.id,
+        versionId: artifact.versionId,
         outcome: form.outcome,
         summary: form.summary,
         followUp: form.followUp,
@@ -152,7 +158,11 @@ const DispositionDialog = ({ isOpen, onClose, artifact, onRecorded }) => {
           label="Summary"
           isRequired={summaryRequired}
           error={errors.summary}
-          helpText="How conflicting findings were resolved. Required unless Accept."
+          helpText={
+            isEscalated
+              ? "How the escalation was resolved. Required."
+              : "How conflicting findings were resolved. Required unless Accept."
+          }
         >
           <Textarea
             {...FIELD_STYLES}
