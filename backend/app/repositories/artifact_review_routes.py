@@ -452,7 +452,8 @@ def my_assignments(project_id):
 @require_evidence_permission("view_reviews")
 def download_review_file(project_id, artifact_id, file_id):
     """A supporting document of an assignment, or an attachment of a submitted review, of this
-    artifact. file_id is the file's id (documents[].file.id). Drafts' files are not served."""
+    artifact. file_id is the file's id (documents[].file.id). A draft's files are served to
+    its own reviewer only."""
     artifact = Artifact.query.filter_by(id=artifact_id, project_id=project_id, deleted_at=None).first()
     row = None
     if artifact is not None:
@@ -465,7 +466,10 @@ def download_review_file(project_id, artifact_id, file_id):
                 ArtifactReviewFile.file_id == file_id,
                 db.or_(
                     ArtifactReviewAssignment.artifact_id == artifact.id,
-                    db.and_(ArtifactReview.artifact_id == artifact.id, ArtifactReview.status == "SUBMITTED"),
+                    db.and_(
+                        ArtifactReview.artifact_id == artifact.id,
+                        db.or_(ArtifactReview.status == "SUBMITTED", ArtifactReview.reviewer_id == _current_user_id()),
+                    ),
                 ),
             )
             .first()
