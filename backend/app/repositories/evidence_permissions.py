@@ -31,6 +31,9 @@ EVIDENCE_PERMISSIONS = {
     "download_artifact": ("LEAD", "PRACTITIONER", "APPROVER", "SME"),
     # The overall review outcome of an artifact version (S3-54): the project lead.
     "record_disposition": ("LEAD",),
+    # Certify a Reviewed artifact version (S3-62). Until the certification authority is decided,
+    # the project lead certifies.
+    "certify": ("LEAD",),
 }
 
 # Project roles that can be assigned an artifact review (S3-38). Client viewers cannot.
