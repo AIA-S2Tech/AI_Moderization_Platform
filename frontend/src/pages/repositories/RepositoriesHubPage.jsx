@@ -1,12 +1,12 @@
 import React, { Fragment, useState } from "react";
 import { Box, Flex, Grid, GridItem, Icon, Stack, Text, useDisclosure } from "@chakra-ui/react";
 import { FaArrowDown, FaArrowRight } from "react-icons/fa";
+import { FiPlus } from "react-icons/fi";
 import InfoListCard from "../../components/common/InfoListCard";
 import RepositoryPanel from "../../components/repository/RepositoryPanel";
 import RepositoryInfoSection from "../../components/repository/RepositoryInfoSection";
 import UploadEvidenceModal from "../../components/repository/UploadEvidenceModal";
-import NewFolderModal from "../../components/repository/NewFolderModal";
-import AddCertifiedItemModal from "../../components/repository/AddCertifiedItemModal";
+import UploadArtifactModal from "../../components/repository/UploadArtifactModal";
 import { useAppToast } from "../../components/common/Toast";
 import { REPOSITORY_KEYS, getRepositoryConfig } from "../../config/repositories";
 import { REPOSITORY_HUB } from "../../config/repositoryInfo";
@@ -23,12 +23,27 @@ const COMPACT_TEXT = {
   "& table, & p": { fontSize: "xs" },
 };
 
-// Header button id (config/repositories.js) → the pop-up it opens.
+// Header button id → the pop-up it opens. Each hub entry opens the same pop-up as its full
+// page (S3-60): Upload Evidence as on the Evidence page, Upload Artifact as on the Artifact
+// page. The certified panel is read-only: it has no header button.
 const ACTION_TO_REPOSITORY = {
   upload: REPOSITORY_KEYS.EVIDENCE,
-  "new-folder": REPOSITORY_KEYS.ARTIFACTS,
-  "add-certified": REPOSITORY_KEYS.CERTIFIED,
+  "upload-artifact": REPOSITORY_KEYS.ARTIFACTS,
 };
+
+// Hub-only header button of the artifact panel; the workspace Artifacts tab keeps its own.
+const HUB_ACTIONS = {
+  [REPOSITORY_KEYS.ARTIFACTS]: { id: "upload-artifact", label: "Upload Artifact", icon: FiPlus },
+};
+
+// Panel config of each hub entry (built once): the repository's config, with the hub button
+// where it differs.
+const HUB_CONFIGS = Object.fromEntries(
+  HUB_ORDER.map((key) => {
+    const config = getRepositoryConfig(key);
+    return [key, HUB_ACTIONS[key] ? { ...config, action: HUB_ACTIONS[key] } : config];
+  })
+);
 
 // Repositories hub (/repositories): the 3 repositories side by side with arrows
 // between them, each with its info panel, plus the shared info section. Each panel
@@ -108,7 +123,7 @@ const RepositoriesHubPage = () => {
             <Fragment key={key}>
               <GridItem minW={0} gridRow={{ lg: 1 }} gridColumn={{ lg: column }} sx={COMPACT_TEXT}>
                 <RepositoryPanel
-                  repository={key}
+                  repository={HUB_CONFIGS[key]}
                   compact
                   linkTitle
                   onAction={openModal}
@@ -144,13 +159,9 @@ const RepositoriesHubPage = () => {
         {...modalProps(REPOSITORY_KEYS.EVIDENCE)}
         onUploaded={() => refresh(REPOSITORY_KEYS.EVIDENCE)}
       />
-      <NewFolderModal
+      <UploadArtifactModal
         {...modalProps(REPOSITORY_KEYS.ARTIFACTS)}
-        onCreated={() => refresh(REPOSITORY_KEYS.ARTIFACTS)}
-      />
-      <AddCertifiedItemModal
-        {...modalProps(REPOSITORY_KEYS.CERTIFIED)}
-        onCreated={() => refresh(REPOSITORY_KEYS.CERTIFIED)}
+        onUploaded={() => refresh(REPOSITORY_KEYS.ARTIFACTS)}
       />
     </Stack>
   );

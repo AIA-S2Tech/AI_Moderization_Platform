@@ -90,6 +90,13 @@ const renderCell = (column, row, repositoryKey) => {
       return <RepoStatusBadge repository={repositoryKey} status={row[column.key]} size="sm" />;
     case "date":
       return formatDate(row[column.key]);
+    case "open":
+      // "Open ›" in an Action column; the row click opens the item (S3-60).
+      return (
+        <Text as="span" color="navy.700" fontWeight="semibold" whiteSpace="nowrap">
+          Open ›
+        </Text>
+      );
     default:
       return displayValue(column, row) || "—";
   }

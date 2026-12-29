@@ -78,10 +78,22 @@ export const WORKSPACE_ROUTES = [
   { key: "aiCodeTransformation", step: 5, label: "AI-Assisted Code Transformation", path: ROUTES.AI_CODE_TRANSFORMATION },
 ];
 
+// `breadcrumb` is the short name the repository designs use in the trail (S3-60),
+// e.g. Artifact Repository / AR-002 v1.1 / Assign review.
 export const REPOSITORY_ROUTES = [
-  { key: "evidence", label: "Evidence Repository", path: ROUTES.EVIDENCE_REPOSITORY },
-  { key: "artifacts", label: "Working / Generated Artifact Repository", path: ROUTES.ARTIFACT_REPOSITORY },
-  { key: "certified", label: "Certified Knowledge Repository", path: ROUTES.CERTIFIED_REPOSITORY },
+  { key: "evidence", label: "Evidence Repository", breadcrumb: "Evidence Repository", path: ROUTES.EVIDENCE_REPOSITORY },
+  {
+    key: "artifacts",
+    label: "Working / Generated Artifact Repository",
+    breadcrumb: "Artifact Repository",
+    path: ROUTES.ARTIFACT_REPOSITORY,
+  },
+  {
+    key: "certified",
+    label: "Certified Knowledge Repository",
+    breadcrumb: "Certified Knowledge Repository",
+    path: ROUTES.CERTIFIED_REPOSITORY,
+  },
 ];
 
 export const ADMIN_ROUTES = [
@@ -111,7 +123,7 @@ export const PRIVATE_PAGES = [
   ...REPOSITORY_ROUTES.map((r) => ({
     path: r.path,
     title: r.label,
-    breadcrumb: r.label,
+    breadcrumb: r.breadcrumb,
     parent: ROUTES.REPOSITORIES,
   })),
 

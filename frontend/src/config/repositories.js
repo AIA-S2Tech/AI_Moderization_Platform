@@ -14,6 +14,7 @@
 //       type: text (default) | file (FileTypeIcon + name) | status (StatusBadge)
 //             | date (MM/DD/YYYY) | capability (workspace label)
 //             | displayId (EV-001 chip) | artifactName (name + "Incomplete provenance" label)
+//             | open ("Open ›" in an Action column)
 //   defaultColumns             : column keys shown on most tabs, in order
 //   defaultSort                : { key, direction } used by tabs without their own sort
 //   tabs                       : [{ id, label, sort?, columns? }] – a tab can change the
@@ -158,7 +159,9 @@ export const REPOSITORY_CONFIG = {
     subtitle: "Validated and approved project knowledge",
     tone: "navy",
     path: ROUTES.CERTIFIED_REPOSITORY,
-    action: { id: "add-certified", label: "Add Certified Item", icon: FiPlus },
+    // Read-only (S3-60, Certified p3): items appear once certified in the Working Artifact
+    // Repository – no upload or approval here, so no header button and no ⋮ menu.
+    action: null,
     itemLabel: "items",
     searchPlaceholder: "Search knowledge...",
     searchFields: ["name", "capability", "type"],
@@ -182,7 +185,7 @@ export const REPOSITORY_CONFIG = {
       { key: "capability", label: "Capabilities", options: CAPABILITY_OPTIONS },
       { key: "type", label: "Types" },
     ],
-    rowActions: [...commonRowActions, { id: "traceability", label: "View Traceability" }],
+    rowActions: [],
     empty: { title: "No certified knowledge yet", message: "Items appear here once they are validated and certified." },
     info: {
       number: 3,
