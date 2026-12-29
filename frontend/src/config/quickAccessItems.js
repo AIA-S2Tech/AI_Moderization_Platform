@@ -1,6 +1,7 @@
 // Quick Access panel config (T-27). QuickAccessPanel reads it, so the items are config only.
 import {
   FiAlertCircle,
+  FiAward,
   FiBarChart2,
   FiCheckSquare,
   FiClipboard,
@@ -28,6 +29,14 @@ export const QUICK_ACCESS_ITEMS = [
     title: "Artifact Repository",
     subtitle: "View all project artifacts",
     path: ROUTES.ARTIFACT_REPOSITORY,
+  },
+  // S3-60: read-only library of the current certified versions.
+  {
+    id: "certified",
+    icon: FiAward,
+    title: "Certified Knowledge Repository",
+    subtitle: "Current certified versions",
+    path: ROUTES.CERTIFIED_REPOSITORY,
   },
   // S3-46: the signed-in reviewer's artifact reviews.
   {
