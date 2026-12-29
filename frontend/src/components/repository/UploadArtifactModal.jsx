@@ -199,6 +199,7 @@ const UploadArtifactModal = ({ isOpen, onClose, onUploaded, parentId }) => {
             <TextInput
               label="Artifact name"
               isRequired
+              isReadOnly={isVersion} // a new version keeps the artifact's name
               value={form.name}
               onChange={(e) => setField("name", e.target.value)}
               error={errors.name}

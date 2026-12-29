@@ -38,6 +38,8 @@ export const ROUTES = {
   CERTIFIED_REPOSITORY: "/repositories/certified",
   // The signed-in reviewer's artifact review assignments (S3-46), from the user menu and Home.
   MY_REVIEW_ASSIGNMENTS: "/my-review-assignments",
+  // Perform & Record Review (S3-50): one assigned version, e.g. /my-review-assignments/AR-002/1.1
+  MY_REVIEW: "/my-review-assignments/:artifactId/:version",
 
   // Top-nav sections not in Sprint 1 scope (placeholder pages only)
   PROJECTS: "/projects",
@@ -119,6 +121,8 @@ export const PRIVATE_PAGES = [
   // … › AR-002 › Assign review (design: Artifact Repository / AR-002 v1.1 / Assign review).
   { path: ROUTES.ARTIFACT_ASSIGN_REVIEW, title: "Assign Professional Review", breadcrumb: "Assign review", parent: ROUTES.ARTIFACT_DETAILS },
   { path: ROUTES.MY_REVIEW_ASSIGNMENTS, title: "My Review Assignments", breadcrumb: "My review assignments", parent: ROUTES.DASHBOARD },
+  // My review assignments › AR-002 (design: My review assignments / AR-002 v1.1).
+  { path: ROUTES.MY_REVIEW, title: "Perform & Record Review", breadcrumb: ":artifactId", parent: ROUTES.MY_REVIEW_ASSIGNMENTS },
   // … › EV-001 › Intake review (design: Evidence Repository / EV-001 / Intake review).
   { path: ROUTES.EVIDENCE_INTAKE_REVIEW, title: "Evidence Intake Review", breadcrumb: "Intake review", parent: ROUTES.EVIDENCE_DETAILS },
   { path: ROUTES.EVIDENCE_BULK_REVIEW, title: "Evidence Intake Review", breadcrumb: "Intake review", parent: ROUTES.EVIDENCE_REPOSITORY },
@@ -153,6 +157,10 @@ export const artifactDetailsPath = (projectId, artifactId) =>
 /** artifactAssignReviewPath(1, "AR-002") → "/projects/1/artifacts/AR-002/assign-review" */
 export const artifactAssignReviewPath = (projectId, artifactId) =>
   generatePath(ROUTES.ARTIFACT_ASSIGN_REVIEW, { id: String(projectId), artifactId: String(artifactId) });
+
+/** myReviewPath("AR-002", "1.1") → "/my-review-assignments/AR-002/1.1" */
+export const myReviewPath = (artifactId, version) =>
+  generatePath(ROUTES.MY_REVIEW, { artifactId: String(artifactId), version: String(version) });
 
 /** evidenceDetailsPath(1, "EV-001") → "/projects/1/evidence/EV-001" */
 export const evidenceDetailsPath = (projectId, evidenceId) =>

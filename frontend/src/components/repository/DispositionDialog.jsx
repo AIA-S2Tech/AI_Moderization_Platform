@@ -82,7 +82,7 @@ const DispositionDialog = ({ isOpen, onClose, artifact, onRecorded }) => {
     setSaveError("");
     try {
       const updated = await recordDisposition({
-        artifactId: artifact.id,
+        artifactId: artifact.displayId,
         outcome: form.outcome,
         summary: form.summary,
         followUp: form.followUp,

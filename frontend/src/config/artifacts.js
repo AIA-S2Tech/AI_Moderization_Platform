@@ -174,6 +174,14 @@ export const MY_REVIEWS_TEXT = {
   emptyMessage: "Artifact reviews assigned to you appear here.",
 };
 
+// Texts of Screen 4: Perform & Record Review (S3-50, Artifact p4).
+export const PERFORM_REVIEW_TEXT = {
+  materialsTitle: "Review materials",
+  attachmentsHint: "Upload review notes, checklist or completed scorecard",
+  submittedNote: "This review has been submitted and can no longer be changed. The project lead records the overall outcome.",
+  olderVersionNote: "A newer version has been uploaded since this review was assigned.",
+};
+
 // ── Revise flow (S3-47): how a new version was made, chosen on upload ──
 // IMPORTED is only for imported artifacts, so it is not offered here.
 export const NEW_VERSION_ORIGINS = ["CONTROLLED_REVISION", "MANUAL_UPLOAD"];

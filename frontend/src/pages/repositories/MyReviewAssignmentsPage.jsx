@@ -2,10 +2,10 @@
 // and Home Quick Access.
 // The signed-in reviewer's artifact review assignments: artifact and version, due date and
 // status (Assigned, In Progress, Submitted). Open ones first, earliest due date first.
-// A row opens the review screen (Perform & Record Review, S3-50 – not built yet, so it says
-// so for now).
+// A row opens the review screen (Perform & Record Review, S3-50).
 
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Flex, Heading, Stack, Text } from "@chakra-ui/react";
 import { FiAlertCircle, FiClipboard } from "react-icons/fi";
 import DataTable from "../../components/common/DataTable";
@@ -13,8 +13,8 @@ import DisplayIdChip from "../../components/common/DisplayIdChip";
 import EmptyState from "../../components/common/EmptyState";
 import SectionCard from "../../components/common/SectionCard";
 import StatusBadge from "../../components/common/StatusBadge";
-import { useAppToast } from "../../components/common/Toast";
 import { MY_REVIEWS_TEXT } from "../../config/artifacts";
+import { myReviewPath } from "../../config/routes";
 import { listMyReviewAssignments } from "../../services/artifact.service";
 import { formatDate } from "../../utils/date";
 
@@ -35,7 +35,7 @@ const COLUMNS = [
 ];
 
 const MyReviewAssignmentsPage = () => {
-  const toast = useAppToast();
+  const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -77,9 +77,7 @@ const MyReviewAssignmentsPage = () => {
           data={rows}
           isLoading={isLoading}
           ariaLabel={MY_REVIEWS_TEXT.heading}
-          onRowClick={(row) =>
-            toast.info(`The review screen for ${row.displayId} v${row.version} is not available yet.`)
-          }
+          onRowClick={(row) => navigate(myReviewPath(row.displayId, row.version))}
           emptyState={
             <EmptyState icon={FiClipboard} title={MY_REVIEWS_TEXT.emptyTitle} message={MY_REVIEWS_TEXT.emptyMessage} />
           }
