@@ -75,6 +75,8 @@ def create_app():
     app.register_blueprint(artifact_reviewing_bp, url_prefix="/api/projects/<int:project_id>")
     from app.repositories.artifact_disposition_routes import artifact_dispositions_bp  # S3-54: lead disposition
     app.register_blueprint(artifact_dispositions_bp, url_prefix="/api/projects/<int:project_id>")
+    from app.repositories.artifact_certify_routes import artifact_certify_bp  # S3-62: certify a Reviewed version
+    app.register_blueprint(artifact_certify_bp, url_prefix="/api/projects/<int:project_id>")
 
     from app.repositories.certified_routes import certified_bp  # S2-32
     app.register_blueprint(certified_bp, url_prefix="/api/projects/<int:project_id>/certified-items")

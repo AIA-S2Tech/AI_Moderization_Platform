@@ -3,7 +3,7 @@
 #   GET   /api/projects/:projectId/artifacts               list (search, filters, paging)
 #   GET   /api/projects/:projectId/artifacts/:id           details: versions, reviews, traceability
 #   POST  /api/projects/:projectId/artifact-folders        create a folder ("+ New Folder")
-#   PATCH /api/projects/:projectId/artifacts/:id/status    move an artifact along its review lifecycle
+#   PATCH /api/projects/:projectId/artifacts/:id/status    Generated → In Review only (see below)
 #
 # Details are built in artifact_details.py.
 # Status and type are codes (IN_REVIEW, REPORT, …); responses also carry the label to show.
@@ -48,13 +48,14 @@ from app.scope.models import Deliverable
 
 artifacts_bp = Blueprint("artifacts", __name__)
 
-# The review lifecycle from S2-32: Generated → In Review → Revised → Reviewed (READY_FOR_CERTIFICATION).
-# Each status can move only to the next one.
+# A plain status change only starts the review: Generated → In Review (S2-32).
+# The later statuses come from the review flow only (S3-61): Reviewed, Revision Required and
+# Escalated from the project lead's review outcome, Certified from certification. So an
+# artifact can never be accepted or certified around a review, or out of an escalation.
 NEXT_STATUS = {
     "GENERATED": "IN_REVIEW",
-    "IN_REVIEW": "REVISED",
-    "REVISED": "READY_FOR_CERTIFICATION",
 }
+REVIEW_FLOW_STATUSES = ("REVISED", "READY_FOR_CERTIFICATION", "REVISION_REQUIRED", "ESCALATED", "CERTIFIED")
 
 FOLDER_NAME_MAX = 150
 MAX_PAGE = 1_000_000        # a larger offset does not fit in the database
@@ -266,9 +267,11 @@ def create_folder(project_id):
 def change_status(project_id, artifact_id):
     """
     JSON body:
-      status   the new status code (required): IN_REVIEW, REVISED or READY_FOR_CERTIFICATION
-    Only the next step is allowed: GENERATED → IN_REVIEW → REVISED → READY_FOR_CERTIFICATION.
-    Anything else is 409.
+      status   IN_REVIEW (required)
+    Only GENERATED → IN_REVIEW is allowed here; anything else is 409. Reviewed, Revision
+    Required and Escalated are recorded with the project lead's review outcome
+    (POST /artifacts/:id/dispositions), Certified with POST /artifacts/:id/certify
+    (409 USE_REVIEW_FLOW).
     """
     artifact = Artifact.query.filter_by(id=artifact_id, project_id=project_id, deleted_at=None).first()
     if not artifact:
@@ -276,7 +279,13 @@ def change_status(project_id, artifact_id):
 
     body = request.get_json(silent=True) or {}
     new_status = body.get("status")
-    if new_status not in NEXT_STATUS.values():
+    if isinstance(new_status, str) and new_status in REVIEW_FLOW_STATUSES:
+        return _error(
+            "This status is set by the review flow: the project lead's review outcome or certification.",
+            409,
+            code="USE_REVIEW_FLOW",
+        )
+    if not isinstance(new_status, str) or new_status not in NEXT_STATUS.values():
         return _error("Invalid status change", 400, {"status": [f"Must be one of: {', '.join(NEXT_STATUS.values())}."]})
 
     if NEXT_STATUS.get(artifact.status) != new_status:
