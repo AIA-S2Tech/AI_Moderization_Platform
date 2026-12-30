@@ -43,14 +43,17 @@ from app.repositories.models import (
     EvidenceItem,
     File,
 )
-from app.repositories.status_maps import ARTIFACT_STATUS_LABELS, CERTIFIED_STATUS_LABELS
+from app.repositories.status_maps import (
+    ARTIFACT_STATUS_LABELS,
+    CERTIFIED_CURRENT_STATUSES,
+    CERTIFIED_STATUS_LABELS,
+)
 from app.repositories.storage import delete_stored_file
 
 artifact_certify_bp = Blueprint("artifact_certify", __name__)
 
 TEXT_MAX = 5000
 READY = "READY_FOR_CERTIFICATION"
-CURRENT = ("CERTIFIED", "DECISION_READY")   # certified items still offered for reuse
 
 
 def _iso(value):
@@ -196,10 +199,14 @@ def certify(project_id, artifact_id):
             verified_at=now,
             uploaded_by=user_id,
         )
-        # Earlier certified versions of this artifact are no longer current.
+        # Earlier certified versions of this artifact are no longer current. Locked, so that one
+        # being withdrawn at the same time is not also marked superseded.
         earlier = (
-            CertifiedItem.query.filter(CertifiedItem.artifact_id == artifact.id, CertifiedItem.status.in_(CURRENT))
+            CertifiedItem.query.filter(
+                CertifiedItem.artifact_id == artifact.id, CertifiedItem.status.in_(CERTIFIED_CURRENT_STATUSES)
+            )
             .order_by(CertifiedItem.certified_at.desc(), CertifiedItem.id.desc())
+            .with_for_update()
             .all()
         )
         for old in earlier:

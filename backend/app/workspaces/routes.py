@@ -8,6 +8,9 @@
 #   POST /api/projects/:projectId/workspaces/:capability/actions/:actionId/run
 #                                                                            run an approved action → a new
 #                                                                            artifact with status GENERATED
+#   GET  /api/projects/:projectId/workspaces/:capability/actions/:actionId/certified-inputs
+#                                                                            certified versions the action
+#                                                                            can use as inputs (S3-69)
 #
 # :capability is the workspace code (legacy-discovery, business-rule-intelligence, …) and
 # :actionId the action code (generate-system-overview, …). Values are codes (GENERATED,
@@ -21,6 +24,12 @@
 #
 # Run Action does not call an AI model yet: it records the run (action_runs) and creates
 # the artifact, without a file version - the AI workflow adds the generated file later.
+#
+# Certified inputs (S3-69, Certified Knowledge design p3 "Knowledge reuse"): a run can use
+# current certified versions of the project (Certified or Decision Ready). Each one is recorded
+# in action_run_inputs as a CERTIFIED_ITEM input; a certified item is one exact artifact
+# version, so the run keeps the exact version it used even after a newer one is certified.
+# Superseded and withdrawn versions are refused (409); the database refuses them as well.
 
 import logging
 import re
@@ -33,16 +42,18 @@ from sqlalchemy import func
 from extensions import db
 from app.core.models import Capability, CapabilityAction, Project
 from app.dashboard.models import ProjectCapability
+from app.repositories.evidence_permissions import require_evidence_permission
 from app.repositories.evidence_versions import latest_version_ids
 from app.repositories.models import (
     ARTIFACT_TYPE,
     Artifact,
     ArtifactStatusHistory,
+    CertifiedItem,
     EvidenceItem,
     LookupValue,
     evidence_capabilities,
 )
-from app.repositories.status_maps import ARTIFACT_STATUS_LABELS
+from app.repositories.status_maps import ARTIFACT_STATUS_LABELS, CERTIFIED_CURRENT_STATUSES, CERTIFIED_STATUS_LABELS
 from app.scope.progress import action_scope, active_scope, workspace_deliverables
 from app.users.models import User
 from app.workspaces.models import (
@@ -52,6 +63,7 @@ from app.workspaces.models import (
     OPEN_SME_TASK_STATUSES,
     SME_TASK_STATUSES,
     ActionRun,
+    ActionRunInput,
     CapabilityMetric,
     Issue,
     SmeTask,
@@ -64,8 +76,10 @@ DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
 
 
-def _error(message, status, details=None):
+def _error(message, status, details=None, code=None):
     body = {"error": message}
+    if code:
+        body["code"] = code
     if details:
         body["details"] = details
     return jsonify(body), status
@@ -398,9 +412,13 @@ def list_issues(project_id, capability_code):
 @jwt_required()
 def run_action(project_id, capability_code, action_code):
     """
-    Body (optional): { "evidenceIds": [12, 15] } – evidence of this project sent to the AI.
+    Body (optional):
+      evidenceIds        [12, 15] – evidence of this project sent to the AI
+      certifiedItemIds   [3]      – current certified versions of this project used as inputs
+                                    (S3-69); recorded as CERTIFIED_ITEM inputs of the run
     Records the run and creates the artifact (status GENERATED, origin AI_GENERATED).
-    409 when the project scope does not include any deliverable that uses the action.
+    409 when the project scope does not include any deliverable that uses the action, or
+    CERTIFIED_NOT_ELIGIBLE when a certified version is superseded or withdrawn.
     """
     project, capability, error = _load(project_id, capability_code)
     if error:
@@ -428,8 +446,45 @@ def run_action(project_id, capability_code, action_code):
         if unknown:
             return _error("Invalid request", 400, {"evidenceIds": [f"Not evidence of this project: {unknown}."]})
 
+    certified_ids = body.get("certifiedItemIds") or []
+    if not isinstance(certified_ids, list) or not all(
+        isinstance(i, int) and not isinstance(i, bool) for i in certified_ids
+    ):
+        return _error("Invalid request", 400, {"certifiedItemIds": ["Must be a list of certified item ids."]})
+    certified_ids = sorted(set(certified_ids))
+
     if action.code in _disabled_actions(project):
         return _error("This action is not available: no deliverable in the project scope uses it.", 409)
+
+    certified = []
+    if certified_ids:
+        # Locked, so that a version cannot be withdrawn while the run records it.
+        certified = (
+            CertifiedItem.query.filter(CertifiedItem.project_id == project.id, CertifiedItem.id.in_(certified_ids))
+            .order_by(CertifiedItem.id)
+            .with_for_update()
+            .all()
+        )
+        unknown = [i for i in certified_ids if i not in {c.id for c in certified}]
+        if unknown:
+            db.session.rollback()
+            return _error(
+                "Invalid request", 400, {"certifiedItemIds": [f"Not certified items of this project: {unknown}."]}
+            )
+        not_current = [c for c in certified if c.status not in CERTIFIED_CURRENT_STATUSES]
+        if not_current:
+            db.session.rollback()
+            return _error(
+                "Only current certified versions can be used. Superseded and withdrawn versions are kept for "
+                "history only.",
+                409,
+                {
+                    "certifiedItemIds": [
+                        f"{c.name} {c.version_label} is {CERTIFIED_STATUS_LABELS[c.status]}." for c in not_current
+                    ]
+                },
+                code="CERTIFIED_NOT_ELIGIBLE",
+            )
 
     user_id = int(get_jwt_identity())
     now = datetime.now(timezone.utc)
@@ -437,11 +492,21 @@ def run_action(project_id, capability_code, action_code):
         project_id=project.id,
         capability_action_id=action.id,
         status="COMPLETED",
-        input_params={"evidenceIds": evidence_ids},
+        input_params={"evidenceIds": evidence_ids, "certifiedItemIds": certified_ids},
         scope_version_id=project.active_scope_version_id,     # scope in force when run
         requested_by=user_id,
         started_at=now,
         completed_at=now,
+    )
+    # The exact certified versions used (S3-69). The database refuses any that is not current.
+    run.inputs.extend(
+        ActionRunInput(
+            input_type="CERTIFIED_ITEM",
+            certified_item_id=c.id,
+            input_status="SUPPLIED",
+            source_reference=f"{c.name} {c.version_label}"[:500],
+        )
+        for c in certified
     )
     db.session.add(run)
     db.session.flush()
@@ -477,6 +542,64 @@ def run_action(project_id, capability_code, action_code):
             "status": run.status,
             "requestedAt": _iso(run.requested_at),
             "completedAt": _iso(run.completed_at),
+            "certifiedInputs": [
+                {"certifiedItemId": c.id, "name": c.name, "version": c.version_label, "versionId": c.artifact_version_id}
+                for c in certified
+            ],
         },
         "artifact": _dump_artifact(artifact, type_labels),
     }), 201
+
+
+# ── Certified inputs of an action (S3-69) ───────────────────────────────
+@workspaces_bp.route("/<capability_code>/actions/<action_code>/certified-inputs", methods=["GET"])
+@jwt_required()
+@require_evidence_permission("view")
+def list_certified_inputs(project_id, capability_code, action_code):
+    """
+    The certified versions this action can use as inputs: the current certified versions of the
+    project (Certified, Decision Ready), from any methodology area - superseded and withdrawn
+    ones are left out. ?search= filters by name. By name, then newest version first.
+    Each row shows its approved use and limitations, so they can be checked before choosing.
+    409 when the project scope disables the action, as for running it.
+    """
+    project, capability, error = _load(project_id, capability_code)
+    if error:
+        return error
+    action = CapabilityAction.query.filter_by(capability_id=capability.id, code=action_code, is_active=True).first()
+    if not action:
+        return _error("Action not found", 404)
+    if action.code in _disabled_actions(project):
+        return _error("This action is not available: no deliverable in the project scope uses it.", 409)
+
+    query = CertifiedItem.query.filter(
+        CertifiedItem.project_id == project.id, CertifiedItem.status.in_(CERTIFIED_CURRENT_STATUSES)
+    )
+    search = (request.args.get("search") or "").strip()
+    if search:
+        query = query.filter(CertifiedItem.name.icontains(search, autoescape=True))
+    items = query.order_by(CertifiedItem.name, CertifiedItem.certified_at.desc(), CertifiedItem.id.desc()).all()
+
+    type_labels = LookupValue.labels(ARTIFACT_TYPE)[ARTIFACT_TYPE]
+    return jsonify({
+        "action": action.code,
+        "data": [
+            {
+                "id": c.id,                                  # send as certifiedItemIds when running
+                "name": c.name,
+                "version": c.version_label,                  # the exact version that will be used
+                "versionId": c.artifact_version_id,
+                "artifactId": c.artifact_id,
+                "capability": c.capability.code,             # methodology area
+                "capabilityName": c.capability.name,
+                "type": c.item_type,
+                "typeLabel": type_labels.get(c.item_type, c.item_type),
+                "status": c.status,
+                "statusLabel": CERTIFIED_STATUS_LABELS[c.status],
+                "certifiedAt": _iso(c.certified_at),
+                "approvedUse": c.approved_use,
+                "limitations": c.limitations,
+            }
+            for c in items
+        ],
+    }), 200

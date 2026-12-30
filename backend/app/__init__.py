@@ -80,6 +80,8 @@ def create_app():
 
     from app.repositories.certified_routes import certified_bp  # S2-32
     app.register_blueprint(certified_bp, url_prefix="/api/projects/<int:project_id>/certified-items")
+    from app.repositories.certified_item_routes import certified_items_bp  # S3-68: viewer, download, withdraw
+    app.register_blueprint(certified_items_bp, url_prefix="/api/projects/<int:project_id>/certified-items")
 
     from app.scope.routes import scope_bp  # S2-27
     app.register_blueprint(scope_bp, url_prefix="/api/projects/<int:project_id>/scope")

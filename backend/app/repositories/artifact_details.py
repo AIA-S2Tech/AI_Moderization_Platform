@@ -267,13 +267,12 @@ def _baseline(run):
 
 def _evidence(artifact, run):
     """(where the list comes from, evidence). RUN_INPUTS: exactly what the run was supplied.
-    LINKED: evidence linked to the artifact - not proof that a run used it."""
-    supplied = {
-        i.evidence_item_id
-        for i in (run.inputs if run else [])
-        if i.input_type == "EVIDENCE" and i.input_status == "SUPPLIED"
-    }
-    if run and run.inputs:
+    LINKED: evidence linked to the artifact - not proof that a run used it.
+    Only evidence inputs count: a run that recorded just its certified inputs (S3-69) did not
+    record its evidence, so the linked evidence is shown."""
+    evidence_inputs = [i for i in (run.inputs if run else []) if i.input_type == "EVIDENCE"]
+    supplied = {i.evidence_item_id for i in evidence_inputs if i.input_status == "SUPPLIED"}
+    if evidence_inputs:
         source, items = "RUN_INPUTS", EvidenceItem.query.filter(EvidenceItem.id.in_(supplied)).all()
     else:
         items = artifact.evidence

@@ -3,6 +3,10 @@
 #   GET  /api/projects/:projectId/certified-items    list (search, filters, paging)
 #   POST /api/projects/:projectId/certified-items    promote an artifact to certified knowledge
 #
+# The list is the Certified Knowledge library (S3-68, Certified p1): current certified versions
+# only, unless ?status asks for history. Detail, download and withdraw are in
+# certified_item_routes.py.
+#
 # Promoting certifies the artifact's current version (Database Design v2):
 #   - certified_items row: version, certified date, certified by, type
 #   - certified_item_approvals row: the approver and their approval role
@@ -29,6 +33,7 @@ from extensions import db
 from app.core.models import Capability, ProjectMember
 from app.projects.schemas import user_display_name
 from app.repositories.constants import STORAGE_PROVIDER
+from app.repositories.evidence_permissions import has_permission, require_evidence_permission
 from app.repositories.evidence_routes import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -50,6 +55,7 @@ from app.repositories.models import (
     LookupValue,
 )
 from app.repositories.seed import _seed_prefix
+from app.repositories.status_maps import CERTIFIED_CURRENT_STATUSES, CERTIFIED_STATUS_LABELS
 from app.repositories.storage import delete_stored_file, resolve_stored_file, storage_key, storage_root
 
 certified_bp = Blueprint("certified", __name__)
@@ -75,6 +81,8 @@ def _dump_certified(item, type_labels):
         "type": item.item_type,
         "typeLabel": type_labels.get(item.item_type, item.item_type),
         "version": item.version_label,
+        "status": item.status,
+        "statusLabel": CERTIFIED_STATUS_LABELS[item.status],
         "certifiedDate": item.certified_at.astimezone(timezone.utc).date().isoformat(),
         "approvers": [
             {"id": a.approver_id, "name": user_display_name(a.approver), "role": a.approval_role}
@@ -94,26 +102,44 @@ def _type_labels():
 # ── List ────────────────────────────────────────────────────────────────
 @certified_bp.route("", methods=["GET"])
 @jwt_required()
+@require_evidence_permission("view")
 def list_certified(project_id):
     """
     Query parameters (all optional):
       search      text in the name (case-insensitive)
-      capability  workspace code, e.g. legacy-discovery
+      capability  workspace code, e.g. legacy-discovery (the "methodology area" filter)
       type        item type code (lookup ARTIFACT_TYPE), e.g. REPORT
+      status      default: the current certified versions (Certified, Decision Ready) - the
+                  library. SUPERSEDED, WITHDRAWN, CERTIFIED, DECISION_READY or ALL for
+                  history; superseded and withdrawn ones are not for client viewers (403).
       page        1-based, default 1
       pageSize    default 10, max 100
     Newest certified date first.
     """
-    if not _project_exists(project_id):
-        return _error("Project not found", 404)
-
     try:
         page = _positive_int("page", 1)
         page_size = _positive_int("pageSize", DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
     except ValidationError as err:
         return _error("Invalid query parameters", 400, err.messages)
 
+    status = (request.args.get("status") or "").strip().upper()
+    if status and status != "ALL" and status not in CERTIFIED_STATUS_LABELS:
+        return _error(
+            "Invalid query parameters",
+            400,
+            {"status": [f"Must be one of: {', '.join([*CERTIFIED_STATUS_LABELS, 'ALL'])}."]},
+        )
+    history = status == "ALL" or (status and status not in CERTIFIED_CURRENT_STATUSES)
+    if history and not has_permission(project_id, "view_certified_history"):
+        return _error(
+            "Your project role can see current certified versions only.", 403, code="HISTORY_NOT_ALLOWED"
+        )
+
     query = CertifiedItem.query.filter_by(project_id=project_id)
+    if not status:
+        query = query.filter(CertifiedItem.status.in_(CERTIFIED_CURRENT_STATUSES))
+    elif status != "ALL":
+        query = query.filter(CertifiedItem.status == status)
 
     search = (request.args.get("search") or "").strip()
     if search:

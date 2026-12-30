@@ -27,6 +27,7 @@ from app.core.models import Project
 from app.dashboard.models import ProjectCapability, ProjectMetric
 from app.repositories.evidence_versions import latest_version_ids
 from app.repositories.models import Artifact, CertifiedItem, EvidenceItem
+from app.repositories.status_maps import CERTIFIED_CURRENT_STATUSES
 from app.scope.progress import capabilities, project_progress
 from app.workspaces.models import OPEN_ISSUE_STATUSES, OPEN_SME_TASK_STATUSES, Issue, SmeTask
 
@@ -122,7 +123,10 @@ def get_dashboard(project_id):
         "repositories": {
             "evidence": _repository(EvidenceItem, project.id, EvidenceItem.id.in_(latest_version_ids(project.id))),
             "artifacts": _repository(Artifact, project.id, Artifact.deleted_at.is_(None)),
-            "certified": _repository(CertifiedItem, project.id),
+            # Current certified versions only, as in the library (S3-68).
+            "certified": _repository(
+                CertifiedItem, project.id, CertifiedItem.status.in_(CERTIFIED_CURRENT_STATUSES)
+            ),
         },
         "quickAccessCounts": {
             "smeTasks": SmeTask.query.filter(

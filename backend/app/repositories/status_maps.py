@@ -149,3 +149,5 @@ CERTIFIED_STATUS_LABELS = {
     "SUPERSEDED": "Superseded",                # kept for history, not reusable
     "WITHDRAWN": "Withdrawn",                  # kept for history, not reusable
 }
+# Certified items still offered for reuse: the library, the viewer and run inputs (S3-68, S3-69).
+CERTIFIED_CURRENT_STATUSES = ("CERTIFIED", "DECISION_READY")

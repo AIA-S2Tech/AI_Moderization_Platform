@@ -34,6 +34,11 @@ EVIDENCE_PERMISSIONS = {
     # Certify a Reviewed artifact version (S3-62). Until the certification authority is decided,
     # the project lead certifies.
     "certify": ("LEAD",),
+    # Withdraw a certified version from reuse, with a reason (S3-68): the project lead, as for certify.
+    "withdraw_certified": ("LEAD",),
+    # Superseded and withdrawn certified versions are kept for authorized history (Certified p3).
+    # Client viewers see current certified versions only.
+    "view_certified_history": ("LEAD", "PRACTITIONER", "APPROVER", "SME"),
 }
 
 # Project roles that can be assigned an artifact review (S3-38). Client viewers cannot.
