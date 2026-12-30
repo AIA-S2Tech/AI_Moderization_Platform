@@ -112,8 +112,12 @@ export const DISPOSITION_STATUS = {
   [DISPOSITION_OUTCOME.ESCALATE]: ARTIFACT_STATUS.ESCALATED,
 };
 
-// The lead records an outcome while the version is In Review.
-export const canRecordDisposition = (artifact) => Boolean(artifact) && artifact.statusCode === ARTIFACT_STATUS.IN_REVIEW;
+// The lead records an outcome while the version is In Review – or Escalated, to resolve the
+// escalation (the API then always asks how it was resolved). Not for a supporting file.
+export const canRecordDisposition = (artifact) =>
+  Boolean(artifact) &&
+  !artifact.supportsId &&
+  [ARTIFACT_STATUS.IN_REVIEW, ARTIFACT_STATUS.ESCALATED].includes(artifact.statusCode);
 
 export const ARTIFACT_DETAILS_TEXT = {
   escalatedTitle: "Escalated – blocked pending resolution",
