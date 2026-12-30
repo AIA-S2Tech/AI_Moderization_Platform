@@ -192,6 +192,19 @@ export const evidenceReviewPath = (projectId, evidenceIds) =>
 export const evidenceBaselinesPath = (projectId) =>
   generatePath(ROUTES.EVIDENCE_BASELINES, { id: String(projectId) });
 
+/**
+ * Execution history of one approved action in its workspace (Prompt Management Screen D),
+ * opened from a Project Prompt Assignments row:
+ * actionHistoryPath("legacyDiscovery", "generate-system-overview")
+ *   → "/workspaces/legacy-discovery?tab=actions&action=generate-system-overview"
+ * Returns null for an unknown workspace.
+ */
+export const actionHistoryPath = (workspaceKey, actionId) => {
+  const workspace = WORKSPACE_ROUTES.find((w) => w.key === workspaceKey);
+  if (!workspace) return null;
+  return `${workspace.path}?${new URLSearchParams({ tab: "actions", action: actionId })}`;
+};
+
 export const findPageByPath = (pathname) =>
   PRIVATE_PAGES.find((p) => matchPath(p.path, pathname)) || null;
 

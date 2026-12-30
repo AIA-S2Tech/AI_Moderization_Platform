@@ -88,6 +88,9 @@ const actionLabel = (actionId) => {
   return action?.label || mapping?.actionLabel || actionId;
 };
 
+/** "generate-system-overview" → "Generate System Overview" (e.g. the filtered execution history). */
+export const getPromptActionLabel = (actionId) => actionLabel(actionId);
+
 const versionLabel = (id) => findVersion(id)?.version || null;
 
 // ── Prompt Library (Screen 1) ──────────────────────────────────────────

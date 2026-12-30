@@ -6,9 +6,12 @@
 //                     assignment status.
 //   Banner          – "Execution blocked" when an action has no eligible prompt.
 //   Change          – per row, opens "Authorize assignment change" (ChangeAssignmentDialog).
+//   Row click       – opens that action's Approved Action Execution & History (Screen D) in
+//                     the workspace of its deliverable (concept navigation: Screen 3 → 4).
 // Data comes from services/prompt.service.js (mock data).
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Box, Flex, Stack, Text, Tooltip } from "@chakra-ui/react";
 import { FiAlertCircle } from "react-icons/fi";
 import PageHeader from "../../components/common/PageHeader";
@@ -19,6 +22,8 @@ import { useAppToast } from "../../components/common/Toast";
 import { AssignmentStatus, VersionChip } from "../../components/prompts/PromptBadges";
 import ChangeAssignmentDialog from "../../components/prompts/ChangeAssignmentDialog";
 import { canManageAssignments } from "../../config/prompts";
+import { getDeliverable } from "../../config/methodology";
+import { actionHistoryPath } from "../../config/routes";
 import { getProject } from "../../services/scope.service";
 import {
   changePromptAssignment,
@@ -101,6 +106,7 @@ const getUserName = (user) =>
 
 const PromptAssignmentsPage = () => {
   const toast = useAppToast();
+  const navigate = useNavigate();
   const user = getStoredUser();
   // Only the project lead manages assignments; everyone else sees the table read-only.
   const canChange = canManageAssignments(user);
@@ -141,6 +147,13 @@ const PromptAssignmentsPage = () => {
 
   const isBlocked = (data?.rows || []).some((row) => row.executionBlocked);
 
+  // Screen D of the row's action, in the workspace of its deliverable (a common prompt such
+  // as Revise System Overview opens the workspace of the deliverable it revises).
+  const openActionHistory = (row) => {
+    const path = actionHistoryPath(getDeliverable(row.deliverableId)?.capability, row.actionId);
+    if (path) navigate(path);
+  };
+
   return (
     <Stack spacing={6}>
       <PageHeader
@@ -164,6 +177,7 @@ const PromptAssignmentsPage = () => {
           data={data?.rows || []}
           rowKey="actionId"
           rowActions={canChange ? (row) => <ChangeButton row={row} onClick={openChange} /> : undefined}
+          onRowClick={openActionHistory}
           isLoading={!data}
           loadingRows={4}
           minWidth="860px"
