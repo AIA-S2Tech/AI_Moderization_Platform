@@ -40,6 +40,21 @@ class Config:
     JSON_SORT_KEYS = False
     PROPAGATE_EXCEPTIONS = True
 
+    # Evidence uploads (T-33). Limits match frontend/src/config/upload.js.
+    # EVIDENCE_STORAGE_PATH may be absolute or relative to backend/.
+    EVIDENCE_STORAGE_PATH = os.getenv("EVIDENCE_STORAGE_PATH", "uploads/evidence")
+    EVIDENCE_MAX_FILE_MB = int(os.getenv("EVIDENCE_MAX_FILE_MB", "50"))
+    EVIDENCE_ALLOWED_EXTENSIONS = {"zip", "pdf", "docx", "xlsx", "vsdx"}
+    # Evidence upload of several files in one request (S3-10).
+    EVIDENCE_MAX_BATCH_FILES = int(os.getenv("EVIDENCE_MAX_BATCH_FILES", "20"))
+    EVIDENCE_MAX_BATCH_MB = int(os.getenv("EVIDENCE_MAX_BATCH_MB", "200"))
+    # ZIP packages: limits on the contents, so a small ZIP cannot unpack to a huge one.
+    EVIDENCE_PACKAGE_MAX_FILES = int(os.getenv("EVIDENCE_PACKAGE_MAX_FILES", "10000"))
+    EVIDENCE_PACKAGE_MAX_UNPACKED_MB = int(os.getenv("EVIDENCE_PACKAGE_MAX_UNPACKED_MB", "1024"))
+    # Whole-request cap (file + form fields); the per-file check is in evidence_routes.py.
+    # The evidence upload raises it to EVIDENCE_MAX_BATCH_MB for its own requests.
+    MAX_CONTENT_LENGTH = (EVIDENCE_MAX_FILE_MB + 1) * 1024 * 1024
+
 
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg'}
 
