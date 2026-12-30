@@ -40,6 +40,7 @@ import EvidenceBaselinesPage from "../pages/repositories/EvidenceBaselinesPage";
 import AssignReviewPage from "../pages/repositories/AssignReviewPage";
 import MyReviewAssignmentsPage from "../pages/repositories/MyReviewAssignmentsPage";
 import PerformReviewPage from "../pages/repositories/PerformReviewPage";
+import CertifiedDocumentPage from "../pages/repositories/CertifiedDocumentPage";
 
 // Real page components are registered here as they land; anything not listed
 // renders the PlaceholderPage with the title from config/routes.js.
@@ -74,6 +75,7 @@ const PAGE_COMPONENTS = {
   [ROUTES.ARTIFACT_ASSIGN_REVIEW]: AssignReviewPage, // S3-45 – Artifact Screen 3
   [ROUTES.MY_REVIEW_ASSIGNMENTS]: MyReviewAssignmentsPage, // S3-46
   [ROUTES.MY_REVIEW]: PerformReviewPage, // S3-50 – Artifact Screen 4
+  [ROUTES.CERTIFIED_DOCUMENT]: CertifiedDocumentPage, // S3-67 – Certified Screen 2
 };
 
 const Private = ({ children }) => <ProtectedRoute>{children}</ProtectedRoute>;

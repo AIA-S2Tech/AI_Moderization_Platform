@@ -36,6 +36,8 @@ export const ROUTES = {
   EVIDENCE_BASELINES: "/projects/:id/evidence-baselines",
   ARTIFACT_REPOSITORY: "/repositories/artifacts",
   CERTIFIED_REPOSITORY: "/repositories/certified",
+  // Certified Document Viewer (S3-67): one certified item, by its id, e.g. /projects/1/certified/4
+  CERTIFIED_DOCUMENT: "/projects/:id/certified/:itemId",
   // The signed-in reviewer's artifact review assignments (S3-46), from the user menu and Home.
   MY_REVIEW_ASSIGNMENTS: "/my-review-assignments",
   // Perform & Record Review (S3-50): one assigned version, e.g. /my-review-assignments/AR-002/1.1
@@ -130,6 +132,8 @@ export const PRIVATE_PAGES = [
   // Home › Repositories › Evidence Repository › EV-001 (design: Evidence Repository / EV-001).
   { path: ROUTES.EVIDENCE_DETAILS, title: "Evidence Details", breadcrumb: ":evidenceId", parent: ROUTES.EVIDENCE_REPOSITORY },
   { path: ROUTES.ARTIFACT_DETAILS, title: "Artifact Details", breadcrumb: ":artifactId", parent: ROUTES.ARTIFACT_REPOSITORY },
+  // Home › … › Certified Knowledge Repository › Document Viewer (Certified p3 navigation).
+  { path: ROUTES.CERTIFIED_DOCUMENT, title: "Certified Document Viewer", breadcrumb: "Document Viewer", parent: ROUTES.CERTIFIED_REPOSITORY },
   // … › AR-002 › Assign review (design: Artifact Repository / AR-002 v1.1 / Assign review).
   { path: ROUTES.ARTIFACT_ASSIGN_REVIEW, title: "Assign Professional Review", breadcrumb: "Assign review", parent: ROUTES.ARTIFACT_DETAILS },
   { path: ROUTES.MY_REVIEW_ASSIGNMENTS, title: "My Review Assignments", breadcrumb: "My review assignments", parent: ROUTES.DASHBOARD },
@@ -169,6 +173,10 @@ export const artifactDetailsPath = (projectId, artifactId) =>
 /** artifactAssignReviewPath(1, "AR-002") → "/projects/1/artifacts/AR-002/assign-review" */
 export const artifactAssignReviewPath = (projectId, artifactId) =>
   generatePath(ROUTES.ARTIFACT_ASSIGN_REVIEW, { id: String(projectId), artifactId: String(artifactId) });
+
+/** certifiedDocumentPath(1, 4) → "/projects/1/certified/4" */
+export const certifiedDocumentPath = (projectId, itemId) =>
+  generatePath(ROUTES.CERTIFIED_DOCUMENT, { id: String(projectId), itemId: String(itemId) });
 
 /** myReviewPath("AR-002", "1.1") → "/my-review-assignments/AR-002/1.1" */
 export const myReviewPath = (artifactId, version) =>
