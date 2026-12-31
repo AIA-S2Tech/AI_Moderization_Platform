@@ -6,7 +6,8 @@ import Button from "../../components/common/Button";
 import DocumentPreviewPane from "../../components/common/DocumentPreviewPane";
 import EmptyState from "../../components/common/EmptyState";
 import SectionCard from "../../components/common/SectionCard";
-import { CERTIFIED_VIEWER_TEXT, NOT_REUSABLE_STATUSES } from "../../config/certified";
+import CertifiedHistoryDialog from "../../components/repository/CertifiedHistoryDialog";
+import { CERTIFIED_HISTORY_KIND, CERTIFIED_VIEWER_TEXT, NOT_REUSABLE_STATUSES } from "../../config/certified";
 import { REPOSITORY_KEYS } from "../../config/repositories";
 import { ROUTES } from "../../config/routes";
 import { STATUS_TONES, getRepositoryStatusLabel, getStatusConfig } from "../../config/statusConfig";
@@ -29,13 +30,15 @@ const InfoItem = ({ label, value }) => (
 // Read-only view of one certified version: header with its state and version, Download and
 // Back to library; the document preview (DocumentPreviewPane, S3-66); the certification
 // information (certified by, date, approved use, limitations). A superseded or withdrawn
-// version shows its state and that it is not offered for reuse.
+// version shows its state and that it is not offered for reuse. The two links under the
+// certification card open read-only history dialogs (S3-73, CertifiedHistoryDialog).
 const CertifiedDocumentPage = () => {
   const { itemId } = useParams();
   const navigate = useNavigate();
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState(null);
   const [reloadCount, setReloadCount] = useState(0);
+  const [historyKind, setHistoryKind] = useState(null); // open history dialog, or null
 
   useEffect(() => {
     let active = true;
@@ -133,9 +136,24 @@ const CertifiedDocumentPage = () => {
             <InfoItem label={TEXT.certifiedDate} value={doc.certifiedAt && formatDate(doc.certifiedAt)} />
             <InfoItem label={TEXT.approvedUse} value={doc.approvedUse} />
             <InfoItem label={TEXT.limitations} value={doc.limitations} />
+            <Stack spacing={2} pt={2}>
+              <Button variant="outline" justifyContent="flex-start" onClick={() => setHistoryKind(CERTIFIED_HISTORY_KIND.REVIEW)}>
+                {TEXT.reviewHistoryLink}
+              </Button>
+              <Button variant="outline" justifyContent="flex-start" onClick={() => setHistoryKind(CERTIFIED_HISTORY_KIND.EVIDENCE)}>
+                {TEXT.evidenceHistoryLink}
+              </Button>
+            </Stack>
           </Stack>
         </SectionCard>
       </Grid>
+
+      <CertifiedHistoryDialog
+        isOpen={Boolean(historyKind)}
+        onClose={() => setHistoryKind(null)}
+        kind={historyKind}
+        doc={doc}
+      />
     </Stack>
   );
 };

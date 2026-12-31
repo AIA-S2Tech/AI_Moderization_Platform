@@ -58,4 +58,13 @@ export const CERTIFIED_VIEWER_TEXT = {
   limitations: "Limitations",
   notReusable: "This version is kept for history and is not offered for reuse.",
   notFoundTitle: "Certified document not found",
+  // The two links under the certification card (S3-73) and their read-only dialogs.
+  reviewHistoryLink: "View review & certification history",
+  evidenceHistoryLink: "View evidence & execution history",
+  reviewHistoryTitle: "Review & certification history",
+  evidenceHistoryTitle: "Evidence & execution history",
+  executionHistoryTitle: "Execution history",
 };
+
+// Which history dialog of the viewer is open (S3-73).
+export const CERTIFIED_HISTORY_KIND = { REVIEW: "review", EVIDENCE: "evidence" };

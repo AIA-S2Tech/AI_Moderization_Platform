@@ -4,6 +4,8 @@
 // The viewer's own detail and download endpoints are S3-68 (backend); until they are merged,
 // getCertifiedDocument reads the item from the list, which has no approved use, limitations,
 // file size or download – those show "—" and Download stays off (canDownload false).
+// The viewer's history dialogs (S3-73) get their own APIs with S3-76 (backend); until S3-81
+// connects them, they show only what the certified item itself records (its certification).
 
 import { CERTIFIED_STATUS } from "../config/certified";
 import { getCapabilityLabel } from "../config/repositories";
@@ -62,3 +64,33 @@ export const getCertifiedDocument = async (itemId) => {
     canDownload: false, // download endpoint comes with S3-68
   };
 };
+
+/**
+ * Review & certification history of one certified version, newest first (S3-73) –
+ * HistoryTimeline items. Until S3-81 (API S3-76): only the certification itself.
+ * @param {object} doc – from getCertifiedDocument
+ * @returns {Promise<{ items: { id, person, date, decision, details }[] }>}
+ */
+export const getCertificationHistory = async (doc) => ({
+  items: [
+    {
+      id: `certified-${doc.id}`,
+      person: doc.certifiedByName || "—",
+      date: doc.certifiedAt,
+      decision: "Certified",
+      details: `Version ${doc.version}`,
+    },
+  ],
+});
+
+/**
+ * Evidence & execution history of one certified version (S3-73): where it came from
+ * (TraceabilityPanel lines) and its execution history (HistoryTimeline items).
+ * Until S3-81 (API S3-76) nothing is recorded here, so the lines show "—".
+ * @param {object} doc – from getCertifiedDocument
+ * @returns {Promise<{ traceability: { execution, prompt, evidence, parent }, items: object[] }>}
+ */
+export const getEvidenceExecutionHistory = async (doc) => ({
+  traceability: { execution: null, prompt: null, evidence: null, parent: null },
+  items: [],
+});
