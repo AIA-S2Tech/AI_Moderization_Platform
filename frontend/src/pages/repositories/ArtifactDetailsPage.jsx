@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Box, Flex, Grid, HStack, Heading, Stack, Text, useDisclosure } from "@chakra-ui/react";
+import { Box, Flex, Grid, HStack, Heading, Stack, Text, Tooltip, useDisclosure } from "@chakra-ui/react";
 import { FiAlertCircle, FiDownload, FiUpload } from "react-icons/fi";
 import Button from "../../components/common/Button";
 import DataTable from "../../components/common/DataTable";
@@ -11,6 +11,7 @@ import SectionCard from "../../components/common/SectionCard";
 import StatusBadge from "../../components/common/StatusBadge";
 import TraceabilityPanel from "../../components/common/TraceabilityPanel";
 import { useAppToast } from "../../components/common/Toast";
+import CertifyDialog from "../../components/repository/CertifyDialog";
 import DispositionDialog from "../../components/repository/DispositionDialog";
 import EscalationBanner from "../../components/repository/EscalationBanner";
 import UploadArtifactModal from "../../components/repository/UploadArtifactModal";
@@ -19,6 +20,7 @@ import {
   DISPOSITION_OUTCOME_LABELS,
   VERSION_ORIGIN_LABELS,
   canRecordDisposition,
+  getCertifyBlockReason,
 } from "../../config/artifacts";
 import { REPOSITORY_KEYS } from "../../config/repositories";
 import { artifactAssignReviewPath } from "../../config/routes";
@@ -40,7 +42,8 @@ const reviewHistoryText = (artifact, version) => {
 // One record for the work product: the current working version (status, created by / date,
 // file, Upload new version), traceability, every retained version with its origin, status
 // and review history, and the supporting files linked to it. Assign review opens Screen 3
-// (S3-45); Record outcome is the project lead's disposition (S3-42). An Escalated
+// (S3-45); Record outcome is the project lead's disposition (S3-42); Certify (S3-74) is
+// enabled only for a Reviewed version that is not Escalated. An Escalated
 // artifact shows the blocked banner.
 const ArtifactDetailsPage = () => {
   const { id: projectId, artifactId } = useParams();
@@ -48,6 +51,7 @@ const ArtifactDetailsPage = () => {
   const toast = useAppToast();
   const upload = useDisclosure();
   const disposition = useDisclosure();
+  const certify = useDisclosure();
   const [artifact, setArtifact] = useState(null);
   const [error, setError] = useState(null);
   const [reloadCount, setReloadCount] = useState(0);
@@ -84,6 +88,7 @@ const ArtifactDetailsPage = () => {
   }
 
   const isEscalated = artifact.statusCode === ARTIFACT_STATUS.ESCALATED;
+  const certifyBlockReason = getCertifyBlockReason(artifact);
 
   const versionColumns = [
     { key: "version", header: "Version", width: "100px" },
@@ -114,6 +119,11 @@ const ArtifactDetailsPage = () => {
               Record outcome
             </Button>
           )}
+          <Tooltip label={certifyBlockReason} isDisabled={!certifyBlockReason} hasArrow shouldWrapChildren>
+            <Button variant="outline" onClick={certify.onOpen} isDisabled={Boolean(certifyBlockReason)}>
+              Certify
+            </Button>
+          </Tooltip>
           <Button onClick={() => navigate(artifactAssignReviewPath(projectId, artifact.displayId))}>
             Assign review
           </Button>
@@ -195,6 +205,12 @@ const ArtifactDetailsPage = () => {
         onClose={disposition.onClose}
         artifact={artifact}
         onRecorded={() => setReloadCount((n) => n + 1)}
+      />
+      <CertifyDialog
+        isOpen={certify.isOpen}
+        onClose={certify.onClose}
+        artifact={artifact}
+        onCertified={() => setReloadCount((n) => n + 1)}
       />
     </Stack>
   );

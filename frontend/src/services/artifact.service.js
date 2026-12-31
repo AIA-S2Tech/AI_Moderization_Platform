@@ -320,6 +320,28 @@ export const recordDisposition = async (
   return toDetails(body.artifact);
 };
 
+/**
+ * Certifies one artifact version (S3-74). The approver and date are set by the system.
+ * @param {{ artifactId: string, versionId?: string, validationRecord: string, approvedUse: string, limitations?: string }} input
+ * @param {number|string} [projectId] – defaults to the current project
+ * @returns {Promise<object>} the updated artifact, shaped like getArtifact
+ */
+export const certifyArtifact = async (
+  { artifactId, versionId, validationRecord, approvedUse, limitations = "" } = {},
+  projectId = PROJECT_ID
+) => {
+  const body = await call(projectUrl(projectId, `/artifacts/${encodeURIComponent(artifactId)}/certify`), {
+    method: "POST",
+    body: {
+      validationRecord: validationRecord.trim(),
+      approvedUse: approvedUse.trim(),
+      limitations: limitations.trim(),
+      versionId,
+    },
+  });
+  return toDetails(body.artifact);
+};
+
 // ── Review assignments (S3-45, S3-46, S3-58) ──────────────────────────────
 
 /**
