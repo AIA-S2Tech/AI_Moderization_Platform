@@ -126,6 +126,25 @@ export const ARTIFACT_DETAILS_TEXT = {
     "Record the overall outcome for this version. Reviewer recommendations are shown for reference; nothing is accepted automatically.",
 };
 
+// Certification (S3-74, Artifact p5-p6): a separate authorization by the project lead, only
+// for a Reviewed version that is not Escalated. null when it can be certified, else why not.
+const NOT_CERTIFIABLE_REASON = {
+  [ARTIFACT_STATUS.AVAILABLE]: "Supporting files are not certified on their own.",
+  [ARTIFACT_STATUS.ESCALATED]: "This artifact is escalated. The escalation has to be resolved first.",
+  [ARTIFACT_STATUS.CERTIFIED]: "This version is already certified.",
+};
+
+export const getCertifyBlockReason = (artifact) => {
+  if (artifact.supportsId) return NOT_CERTIFIABLE_REASON[ARTIFACT_STATUS.AVAILABLE];
+  if (artifact.statusCode === ARTIFACT_STATUS.REVIEWED) return null;
+  return NOT_CERTIFIABLE_REASON[artifact.statusCode] || "Only a Reviewed version can be certified.";
+};
+
+export const CERTIFY_TEXT = {
+  confirmation: (version) =>
+    `Only this exact version (v${version}) becomes certified and appears in the Certified Knowledge Repository. Revisions do not inherit approval.`,
+};
+
 // ── Screen 3: Assign Professional Review (S3-45) and My Review Assignments (S3-46) ──
 
 // One reviewer's assignment (artifact_review_assignments.status).
