@@ -11,6 +11,9 @@
 //   Rerun reason  : required when the action has run before (a rerun is a NEW run; the
 //                   earlier runs and the accepted artifact are kept).
 //   Effective instructions: preview of exactly what runs – parameters + pinned prompt text.
+//   Certified inputs (S3-75): eligible certified versions to use as inputs, with the exact
+//                   version recorded with the run (CertifiedInputSelector). Sending them
+//                   with the run is S3-81 (API S3-69).
 // Run uses the mock prompt service (runApprovedAction), which records the run. A
 // production run also creates the artifact through the workspace service, as before,
 // so it appears in Recent Artifacts. Run history / detail is Screen D part 2 (S2-65).
@@ -49,10 +52,11 @@ import Button from "../common/Button";
 import FormField from "../common/FormField";
 import StatusBadge from "../common/StatusBadge";
 import { useAppToast } from "../common/Toast";
+import CertifiedInputSelector from "./CertifiedInputSelector";
 import { RUN_KIND, TEST_RUN_NOTICE } from "../../config/prompts";
 import { getActionRunPreparation, runApprovedAction } from "../../services/prompt.service";
 import { getProject } from "../../services/scope.service";
-import { runWorkspaceAction } from "../../services/workspace.service";
+import { getCertifiedInputs, runWorkspaceAction } from "../../services/workspace.service";
 import { getCurrentProjectId } from "../../services/apiClient";
 import { buildEffectiveInstructions } from "../../utils/promptInstructions";
 
@@ -127,6 +131,9 @@ const ActionRunPanel = ({ isOpen, onClose, workspaceId, action, scope, onRunComp
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState("");
   const [isRunning, setIsRunning] = useState(false);
+  const [certifiedInputs, setCertifiedInputs] = useState(null); // eligible certified versions
+  const [certifiedError, setCertifiedError] = useState(null);
+  const [certifiedIds, setCertifiedIds] = useState([]); // selected ones
 
   const projectId = Number(getCurrentProjectId());
   const inScope = Boolean(scope?.inScope);
@@ -142,6 +149,13 @@ const ActionRunPanel = ({ isOpen, onClose, workspaceId, action, scope, onRunComp
     setKind(RUN_KIND.PRODUCTION);
     setReason("");
     setReasonError("");
+    setCertifiedInputs(null);
+    setCertifiedError(null);
+    setCertifiedIds([]);
+    // Certified inputs are optional: a failed list does not block the run.
+    getCertifiedInputs()
+      .then((items) => isCurrent && setCertifiedInputs(items))
+      .catch((err) => isCurrent && setCertifiedError(err.message || "Please try again."));
     // The project first: its client name and system boundaries are required inputs.
     getProject()
       .then((currentProject) =>
@@ -288,6 +302,18 @@ const ActionRunPanel = ({ isOpen, onClose, workspaceId, action, scope, onRunComp
                 </Text>
               )}
             </Box>
+          </Box>
+
+          <Box>
+            <SectionTitle>Certified inputs</SectionTitle>
+            <CertifiedInputSelector
+              items={certifiedInputs || []}
+              selectedIds={certifiedIds}
+              onChange={setCertifiedIds}
+              isLoading={!certifiedInputs && !certifiedError}
+              error={certifiedError}
+              isDisabled={!prep.canRun}
+            />
           </Box>
 
           <Box>
