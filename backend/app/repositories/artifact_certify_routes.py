@@ -18,7 +18,8 @@
 #   - The artifact moves to Certified (written to artifact_status_history). A new version goes
 #     back to review: revisions never inherit the approval.
 #
-# The older POST /certified-items (S2-32, "Add certified item") is left as it is.
+# The older POST /certified-items (S2-32, "Add certified item") is project lead only as well
+# (S3-78); it does not record approved use or limitations and does not supersede.
 
 import logging
 from datetime import datetime, timezone

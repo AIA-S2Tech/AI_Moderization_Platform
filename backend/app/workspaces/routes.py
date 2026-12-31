@@ -280,6 +280,7 @@ def _dump_action(action, disabled):
 # ── Workspace ───────────────────────────────────────────────────────────
 @workspaces_bp.route("/<capability_code>", methods=["GET"])
 @jwt_required()
+@require_evidence_permission("view")  # project members only
 def get_workspace(project_id, capability_code):
     project, capability, error = _load(project_id, capability_code)
     if error:
@@ -320,6 +321,7 @@ def get_workspace(project_id, capability_code):
 # ── SME tasks & issues ──────────────────────────────────────────────────
 @workspaces_bp.route("/<capability_code>/sme-tasks", methods=["GET"])
 @jwt_required()
+@require_evidence_permission("view")  # project members only
 def list_sme_tasks(project_id, capability_code):
     """?status=OPEN|IN_PROGRESS|ANSWERED|CLOSED (optional), page, pageSize.
     Open tasks first (OPEN, IN_PROGRESS), then the earliest due date."""
@@ -362,6 +364,7 @@ def list_sme_tasks(project_id, capability_code):
 
 @workspaces_bp.route("/<capability_code>/issues", methods=["GET"])
 @jwt_required()
+@require_evidence_permission("view")  # project members only
 def list_issues(project_id, capability_code):
     """?type=ISSUE|ASSUMPTION|RISK|EVIDENCE_GAP|CONFLICTING_EVIDENCE, ?status=…, page, pageSize.
     Most severe first, then newest."""
@@ -410,6 +413,7 @@ def list_issues(project_id, capability_code):
 # ── Run an approved action ──────────────────────────────────────────────
 @workspaces_bp.route("/<capability_code>/actions/<action_code>/run", methods=["POST"])
 @jwt_required()
+@require_evidence_permission("run_action")  # LEAD, PRACTITIONER (S3-78)
 def run_action(project_id, capability_code, action_code):
     """
     Body (optional):
@@ -419,6 +423,7 @@ def run_action(project_id, capability_code, action_code):
     Records the run and creates the artifact (status GENERATED, origin AI_GENERATED).
     409 when the project scope does not include any deliverable that uses the action, or
     CERTIFIED_NOT_ELIGIBLE when a certified version is superseded or withdrawn.
+    Project lead and practitioner only (S3-78): 403 ROLE_NOT_ALLOWED / NOT_A_PROJECT_MEMBER.
     """
     project, capability, error = _load(project_id, capability_code)
     if error:
