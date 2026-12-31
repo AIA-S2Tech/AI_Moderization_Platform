@@ -15,9 +15,10 @@
 # status "today" is shown next to it, so a reviewer can see that an input has since
 # been superseded or revoked - the run itself does not change.
 #
-# Runs recorded before the inputs were saved have no action_run_inputs rows: the packet
-# then says inputsRecorded = false and lists the evidence ids the run was asked to use
-# (input_params), which are NOT proof of what was supplied.
+# Runs that did not record their evidence inputs (runs recorded before the inputs were saved,
+# or runs that recorded only their certified inputs, S3-69): the packet then says
+# inputsRecorded = false and lists the evidence ids the run was asked to use (input_params),
+# which are NOT proof of what was supplied.
 #
 # Who may read it: "view_review_packet" in evidence_permissions.py.
 
@@ -385,10 +386,11 @@ def get_review_packet(project_id, run_id):
     return jsonify({
         "run": _run(run, names),
         "baseline": baseline,
-        "inputsRecorded": bool(run.inputs),
-        # Only for runs without recorded inputs: what the run was asked to use. Not proof
-        # of what was supplied.
-        "requestedEvidenceIds": [] if run.inputs else params.get("evidenceIds", []),
+        # Whether the evidence the run used was recorded (a run may record just its certified
+        # inputs, S3-69).
+        "inputsRecorded": bool(by_type.get("EVIDENCE")),
+        # Only when it was not: what the run was asked to use. Not proof of what was supplied.
+        "requestedEvidenceIds": [] if by_type.get("EVIDENCE") else params.get("evidenceIds", []),
         "summary": {
             "supplied": counts["SUPPLIED"],
             "excluded": counts["EXCLUDED"],
