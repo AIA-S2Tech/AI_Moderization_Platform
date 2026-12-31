@@ -369,7 +369,12 @@ def get_review_packet(project_id, run_id):
     )
     if run is None:
         return _error("Run not found", 404, code="RUN_NOT_FOUND")
+    return jsonify(review_packet(run)), 200
 
+
+def review_packet(run):
+    """The packet of one run. Also part of the evidence and execution history of a certified
+    item (S3-76)."""
     by_type = {}
     for run_input in run.inputs:
         by_type.setdefault(run_input.input_type, []).append(run_input)
@@ -383,7 +388,7 @@ def get_review_packet(project_id, run_id):
         counts[run_input.input_status] += 1
 
     params = run.input_params if isinstance(run.input_params, dict) else {}
-    return jsonify({
+    return {
         "run": _run(run, names),
         "baseline": baseline,
         # Whether the evidence the run used was recorded (a run may record just its certified
@@ -402,4 +407,4 @@ def get_review_packet(project_id, run_id):
         "templates": _template_inputs(by_type.get("TEMPLATE_VERSION", [])),
         "parameters": _parameter_inputs(by_type.get("PARAMETER", [])),
         "generatedArtifacts": _generated_artifacts(run),
-    }), 200
+    }

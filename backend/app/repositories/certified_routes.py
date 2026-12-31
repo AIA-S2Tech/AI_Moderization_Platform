@@ -16,6 +16,7 @@
 #     alter what was certified)
 #   - the artifact moves to CERTIFIED (written to artifact_status_history)
 #
+# Only the project lead can promote ("certify", S3-78), as for POST /artifacts/:id/certify.
 # The approver must be a project member with the LEAD, SME or APPROVER role; the role is
 # stored as the approval role (LEAD → PRACTITIONER_LEAD, SME → SME, APPROVER → CLIENT_APPROVER).
 
@@ -41,7 +42,6 @@ from app.repositories.evidence_routes import (
     _error,
     _has_stored_file,
     _positive_int,
-    _project_exists,
 )
 from app.repositories.models import (
     ARTIFACT_TYPE,
@@ -222,6 +222,7 @@ def _copy_stored_file(source, project_id):
 
 @certified_bp.route("", methods=["POST"])
 @jwt_required()
+@require_evidence_permission("certify")  # S3-78: the project lead, as for POST /artifacts/:id/certify
 def certify_artifact(project_id):
     """
     JSON body:
@@ -232,11 +233,8 @@ def certify_artifact(project_id):
       type           item type code (required, lookup ARTIFACT_TYPE), e.g. REPORT
       evidenceIds    source evidence ids (required, at least one)
     The artifact's current version is certified. 409 if the artifact is not
-    Reviewed or that version is already certified.
+    Reviewed or that version is already certified. Project lead only (S3-78).
     """
-    if not _project_exists(project_id):
-        return _error("Project not found", 404)
-
     body = request.get_json(silent=True) or {}
 
     def text(name):

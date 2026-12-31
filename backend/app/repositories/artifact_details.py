@@ -307,8 +307,9 @@ def _traceability(artifact, run_ids, version=None):
             "runKind": run.run_kind,
             "requestedAt": _iso(run.requested_at),
             "completedAt": _iso(run.completed_at),
-            # True: GET /runs/:id/review-packet has the exact inputs.
-            "inputsRecorded": bool(run.inputs),
+            # True: the evidence the run used was recorded, as in the review packet
+            # (GET /runs/:id/review-packet). A run may record just its certified inputs (S3-69).
+            "inputsRecorded": any(i.input_type == "EVIDENCE" for i in run.inputs),
         },
         "prompt": _prompt(run),
         "evidenceBaseline": _baseline(run),

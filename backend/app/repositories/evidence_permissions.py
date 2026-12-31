@@ -34,6 +34,11 @@ EVIDENCE_PERMISSIONS = {
     # Certify a Reviewed artifact version (S3-62). Until the certification authority is decided,
     # the project lead certifies.
     "certify": ("LEAD",),
+    # Send a Generated artifact to review (PATCH /artifacts/:id/status, S3-78): the roles that
+    # add artifacts. Reviews themselves are assigned by the project lead ("assign_review").
+    "start_review": ("LEAD", "PRACTITIONER"),
+    # Run an approved workspace action (S3-78): the roles that produce artifacts, as for upload.
+    "run_action": ("LEAD", "PRACTITIONER"),
     # Withdraw a certified version from reuse, with a reason (S3-68): the project lead, as for certify.
     "withdraw_certified": ("LEAD",),
     # Superseded and withdrawn certified versions are kept for authorized history (Certified p3).

@@ -9,6 +9,10 @@
 # Status and type are codes (IN_REVIEW, REPORT, …); responses also carry the label to show.
 # Every status change is written to artifact_status_history (who, when).
 # Soft-deleted artifacts / folders are left out.
+#
+# Roles (S3-78, evidence_permissions.py): list and details for project members ("view");
+# new folder for LEAD and PRACTITIONER ("upload"); Generated → In Review for LEAD and
+# PRACTITIONER ("start_review").
 
 import logging
 from datetime import timezone
@@ -29,7 +33,6 @@ from app.repositories.evidence_routes import (
     _current_user_id,
     _error,
     _positive_int,
-    _project_exists,
 )
 from app.repositories.models import (
     ARTIFACT_TYPE,
@@ -113,6 +116,7 @@ def _type_labels():
 # ── List ────────────────────────────────────────────────────────────────
 @artifacts_bp.route("/artifacts", methods=["GET"])
 @jwt_required()
+@require_evidence_permission("view")  # S3-78: project members only
 def list_artifacts(project_id):
     """
     Query parameters (all optional):
@@ -124,8 +128,6 @@ def list_artifacts(project_id):
       pageSize    default 10, max 100
     Newest change first (Last Updated).
     """
-    if not _project_exists(project_id):
-        return _error("Project not found", 404)
 
     try:
         page = _positive_int("page", 1, MAX_PAGE)
@@ -209,6 +211,7 @@ def get_artifact(project_id, artifact_id):
 # ── New folder ──────────────────────────────────────────────────────────
 @artifacts_bp.route("/artifact-folders", methods=["POST"])
 @jwt_required()
+@require_evidence_permission("upload")  # S3-78: the roles that add artifacts (LEAD, PRACTITIONER)
 def create_folder(project_id):
     """
     JSON body:
@@ -217,8 +220,6 @@ def create_folder(project_id):
     The folder is created at the top level. The name must be unique among the project's
     top-level folders (case-insensitive) – 409 otherwise.
     """
-    if not _project_exists(project_id):
-        return _error("Project not found", 404)
 
     body = request.get_json(silent=True) or {}
     name = body.get("name").strip() if isinstance(body.get("name"), str) else ""
@@ -264,6 +265,7 @@ def create_folder(project_id):
 # ── Status change ───────────────────────────────────────────────────────
 @artifacts_bp.route("/artifacts/<int:artifact_id>/status", methods=["PATCH"])
 @jwt_required()
+@require_evidence_permission("start_review")  # S3-78
 def change_status(project_id, artifact_id):
     """
     JSON body:
