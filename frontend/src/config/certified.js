@@ -32,3 +32,30 @@ export const CERTIFIED_REPOSITORY_CONFIG = {
   rowActions: [],
   empty: { title: "No certified documents yet", message: "Documents appear here once their version is certified." },
 };
+
+// ── Certified Document Viewer (S3-67, Certified p2) ──────────────────────
+// Read-only: Download and Back to library only. Approval happens in the Working Artifact
+// Repository, never here.
+
+// Certified item statuses (certified_items.status).
+export const CERTIFIED_STATUS = {
+  CERTIFIED: "CERTIFIED",
+  DECISION_READY: "DECISION_READY",
+  SUPERSEDED: "SUPERSEDED",
+  WITHDRAWN: "WITHDRAWN",
+};
+
+// Superseded and withdrawn versions stay in history but are not offered for reuse (Certified p3).
+export const NOT_REUSABLE_STATUSES = [CERTIFIED_STATUS.SUPERSEDED, CERTIFIED_STATUS.WITHDRAWN];
+
+export const CERTIFIED_VIEWER_TEXT = {
+  download: "Download",
+  backToLibrary: "Back to library",
+  infoTitle: "Certification information",
+  certifiedBy: "Certified by",
+  certifiedDate: "Certification date",
+  approvedUse: "Approved use",
+  limitations: "Limitations",
+  notReusable: "This version is kept for history and is not offered for reuse.",
+  notFoundTitle: "Certified document not found",
+};
