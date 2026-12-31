@@ -5,6 +5,8 @@
 //     Overview     → WorkspaceOverviewTab (T-18)
 //     Deliverables → WorkspaceDeliverablesTab (S2-13): in-scope / out-of-scope deliverables
 //     Actions    → ApprovedActionsPanel (left) + RecentArtifactsTable (right), RunHistoryPanel
+//                  (?action=<id> in the URL shows only that action's runs – opened from a
+//                  Project Prompt Assignments row)
 //                  (execution history + run details, S2-65), SummaryStatsRow (bottom)
 //     Artifacts / Evidence → RepositoryPanel, compact, filtered to this capability (T-19)
 //     SME Tasks / Issues   → EmptyState placeholder (T-20)
@@ -31,7 +33,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Box, Flex, Grid, Link, Text } from "@chakra-ui/react";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { FiSlash } from "react-icons/fi";
 import PageHeader from "../common/PageHeader";
 import Card from "../common/Card";
@@ -60,6 +62,17 @@ const MethodologyWorkspaceTemplate = ({
   ...rest
 }) => {
   const config = getWorkspaceConfig(workspaceId);
+  // ?action=<id>: the execution history shows only that action (Prompt Assignments row click).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const historyActionId = searchParams.get("action");
+  const showAllRuns = () =>
+    setSearchParams(
+      (params) => {
+        params.delete("action");
+        return params;
+      },
+      { replace: true }
+    );
 
   // ── Live data ───────────────────────────────────────────────────────
   const [workspace, setWorkspace] = useState(null);
@@ -150,6 +163,8 @@ const MethodologyWorkspaceTemplate = ({
             <Box px="cardPadding" pb="cardPadding">
               <RunHistoryPanel
                 workspaceId={workspaceId}
+                actionId={historyActionId}
+                onShowAllRuns={showAllRuns}
                 refreshKey={reloadCount}
                 isReadOnly={isReadOnly}
                 disabledActions={disabledActions}

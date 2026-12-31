@@ -13,20 +13,24 @@
 //   isReadOnly      : workspace out of the project scope – Rerun disabled
 //   disabledActions : { actionId: [...] } from the workspace data – those actions can't rerun
 //   onRunComplete   : optional () => void after a rerun (reload the workspace)
+//   actionId        : optional – show only this action's runs (opened from a Project Prompt
+//                     Assignments row, Screen 3 → Screen D); the panel scrolls into view
+//   onShowAllRuns   : with actionId – "Show all runs" clears the filter
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Box, HStack, Link, Text } from "@chakra-ui/react";
 import { Link as RouterLink } from "react-router-dom";
 import DataTable from "../common/DataTable";
 import StatusBadge from "../common/StatusBadge";
 import EmptyState from "../common/EmptyState";
+import Button from "../common/Button";
 import { VersionChip } from "../prompts/PromptBadges";
 import ActionRunPanel from "./ActionRunPanel";
 import RunDetailDrawer from "./RunDetailDrawer";
 import { RUN_KIND } from "../../config/prompts";
 import { ROUTES } from "../../config/routes";
 import { getWorkspaceConfig } from "../../config/workspaces";
-import { getPromptRuns } from "../../services/prompt.service";
+import { getPromptActionLabel, getPromptRuns } from "../../services/prompt.service";
 import { getCurrentProjectId } from "../../services/apiClient";
 import { formatDateTime } from "../../utils/date";
 
@@ -92,8 +96,17 @@ const COLUMNS = [
   { key: "parentRunId", header: "Parent run", render: (run) => run.parentRunId || NONE },
 ];
 
-const RunHistoryPanel = ({ workspaceId, refreshKey = 0, isReadOnly = false, disabledActions = {}, onRunComplete }) => {
+const RunHistoryPanel = ({
+  workspaceId,
+  refreshKey = 0,
+  isReadOnly = false,
+  disabledActions = {},
+  onRunComplete,
+  actionId = null,
+  onShowAllRuns,
+}) => {
   const config = getWorkspaceConfig(workspaceId);
+  const panelRef = useRef(null);
   const projectId = Number(getCurrentProjectId());
   const [runs, setRuns] = useState(null); // null until loaded
   const [error, setError] = useState(null);
@@ -104,13 +117,18 @@ const RunHistoryPanel = ({ workspaceId, refreshKey = 0, isReadOnly = false, disa
   useEffect(() => {
     let isCurrent = true;
     setError(null);
-    getPromptRuns(projectId, { capability: workspaceId })
+    getPromptRuns(projectId, { capability: workspaceId, actionId: actionId || undefined })
       .then((list) => isCurrent && setRuns(list))
       .catch((err) => isCurrent && setError(err));
     return () => {
       isCurrent = false;
     };
-  }, [projectId, workspaceId, refreshKey, ownRefresh]);
+  }, [projectId, workspaceId, actionId, refreshKey, ownRefresh]);
+
+  // Opened for one action: bring the execution history into view.
+  useEffect(() => {
+    if (actionId && panelRef.current) panelRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [actionId]);
 
   // Why Rerun is not allowed for a run (null = allowed).
   const rerunDisabledReason = useCallback(
@@ -138,7 +156,7 @@ const RunHistoryPanel = ({ workspaceId, refreshKey = 0, isReadOnly = false, disa
   if (!config) return null;
 
   return (
-    <Box>
+    <Box ref={panelRef} scrollMarginTop="80px">
       <Text
         as="h3"
         fontSize="sm"
@@ -150,6 +168,19 @@ const RunHistoryPanel = ({ workspaceId, refreshKey = 0, isReadOnly = false, disa
       >
         Execution history
       </Text>
+
+      {actionId && (
+        <HStack spacing={2} mb={3} wrap="wrap">
+          <Text fontSize="sm" color="text.secondary">
+            Showing the runs of <strong>{getPromptActionLabel(actionId)}</strong>
+          </Text>
+          {onShowAllRuns && (
+            <Button variant="ghost" size="sm" onClick={onShowAllRuns}>
+              Show all runs
+            </Button>
+          )}
+        </HStack>
+      )}
 
       {error ? (
         <EmptyState
@@ -173,7 +204,11 @@ const RunHistoryPanel = ({ workspaceId, refreshKey = 0, isReadOnly = false, disa
           emptyState={
             <EmptyState
               title="No runs yet"
-              message="Runs of this workspace's approved actions appear here, including test and failed runs."
+              message={
+                actionId
+                  ? "Runs of this action appear here, including test and failed runs."
+                  : "Runs of this workspace's approved actions appear here, including test and failed runs."
+              }
             />
           }
         />
