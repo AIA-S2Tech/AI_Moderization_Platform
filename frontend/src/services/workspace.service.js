@@ -2,16 +2,20 @@
 // The only way pages / templates get workspace data. Calls the workspace APIs (S2-16):
 //   GET  /api/projects/:projectId/workspaces/:capabilityCode
 //   POST /api/projects/:projectId/workspaces/:capabilityCode/actions/:actionId/run
+// Certified inputs of an action (S3-75) come from the certified items list for now
+// (repository.service.js); S3-81 switches them to the action's certified-inputs API (S3-69).
 // and returns the shapes the components use (labels, not codes). With
 // REACT_APP_USE_MOCKS=true it returns the mock data instead (services/apiClient.js).
 //
 // Every function is async (returns a Promise).
 
 import { workspaceMocks } from "../mocks/workspaces";
+import { getCapabilityLabel } from "../config/repositories";
 import { WORKSPACE_ROUTES } from "../config/routes";
 import { todayDate } from "../utils/date";
 import { toCapabilityCode, toMetricValues, toStatusLabel, toVersionNumber } from "../utils/apiFormat";
 import { USE_MOCKS, apiGet, apiPost, projectPath } from "./apiClient";
+import { getRepositoryItems } from "./repository.service";
 import { getWorkspaceDeliverables } from "./scope.service";
 
 const workspacePath = (workspaceId, path = "") =>
@@ -144,4 +148,22 @@ export const runWorkspaceAction = async (workspaceId, action, { evidenceIds } = 
   const body = evidenceIds ? { evidenceIds } : {};
   const result = await apiPost(workspacePath(workspaceId, `/actions/${encodeURIComponent(action.id)}/run`), body);
   return toArtifact(result.artifact);
+};
+
+/**
+ * Certified versions an approved action can use as inputs (S3-75), by name.
+ * Until S3-81 they come from the certified items list; the action's own API (S3-69) lists
+ * only current versions – superseded and withdrawn ones are left out.
+ * @returns {Promise<{ id, name, version, area }[]>} version is the plain number, e.g. "1.0"
+ */
+export const getCertifiedInputs = async () => {
+  const items = await getRepositoryItems("certified");
+  return items
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      version: toVersionNumber(item.version),
+      area: getCapabilityLabel(item.capability),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 };
